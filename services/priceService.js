@@ -15,11 +15,6 @@ async function fetchBinancePrice(symbol) {
   return price;
 }
 
-// TODO: plug in your existing gold price source here.
-async function getExistingGoldPrice() {
-  throw new Error("getExistingGoldPrice() is not implemented yet — wire up your existing gold price getter.");
-}
-
 async function getLivePrices(neededSymbols) {
   const prices = {};
   if (!Array.isArray(neededSymbols) || neededSymbols.length === 0) {
@@ -33,12 +28,6 @@ async function getLivePrices(neededSymbols) {
     try {
       if (tokenInfo.source === "binance_public") {
         prices[symbol] = await fetchBinancePrice(tokenInfo.symbol);
-      } else if (tokenInfo.source === "gold_existing") {
-        const goldPrice = await getExistingGoldPrice();
-        const numericGold = Number(goldPrice);
-        if (Number.isFinite(numericGold) && numericGold > 0) {
-          prices[symbol] = numericGold;
-        }
       }
     } catch (err) {
       console.error(`Price fetch error for ${symbol}:`, err.message);
@@ -48,4 +37,4 @@ async function getLivePrices(neededSymbols) {
   return prices;
 }
 
-module.exports = { fetchBinancePrice, getExistingGoldPrice, getLivePrices };
+module.exports = { fetchBinancePrice, getLivePrices };
