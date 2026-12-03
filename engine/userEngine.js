@@ -1,0 +1,93 @@
+// engine/userEngine.js
+const { SUPPORTED_TOKENS, MAX_ACTIVE_STRATEGIES_PER_USER } = require("../config/tokens");
+const { getUserBalance } = require("../services/balanceService");
+
+function getAllowedStrategies(userStrategies) {
+  if (!Array.isArray(userStrategies)) return [];
+
+  const activeOnly = userStrategies.filter((item) => item && item.enabled === true);
+  return activeOnly.slice(0, MAX_ACTIVE_STRATEGIES_PER_USER);
+}
+
+async function collectNeededSymbols(userDocs) {
+  const needed = new Set();
+
+  for (const userDoc of userDocs) {
+    const allowed = getAllowedStrategies(userDoc.data.strategies);
+    for (const strategy of allowed) {
+      if (strategy && strategy.symbol && SUPPORTED_TOKENS[strategy.symbol]) {
+        needed.add(strategy.symbol);
+      }
+    }
+  }
+
+  return Array.from(needed);
+}
+
+// Runs every enabled strategy (up to MAX_ACTIVE_STRATEGIES_PER_USER) for one user.
+// A single shared balance is used across that user's strategies, so a trade
+// opened by strategy #1 reduces the funds available to strategy #2 in the
+// same pass. Each strategy's own open trade is tracked separately under
+// userDocData.strategyStates[strategyId].
+async function processUserStrategies(userId, userDocData, prices, runSingleStrategy, onSaveStrategyState) {
+  const rawStrategies = Array.isArray(userDocData.strategies)
+    ? userDocData.strategies
+    : [];
+
+  const allowedStrategies = getAllowedStrategies(rawStrategies);
+  const strategyStates = userDocData.strategyStates || {};
+
+  let runningBalance = getUserBalance(userDocData);
+  const results = [];
+
+  for (const strategy of allowedStrategies) {
+    const symbol = strategy.symbol;
+    const tokenInfo = SUPPORTED_TOKENS[symbol];
+    const currentPrice = prices[symbol];
+
+    if (!tokenInfo || typeof currentPrice !== "number" || Number.isNaN(currentPrice)) {
+      continue;
+    }
+
+    const strategyId = strategy.id || "default";
+    const existingState = strategyStates[strategyId] || {};
+
+    const result = await runSingleStrategy(userId, strategy, currentPrice, {
+      balance: runningBalance,
+      openTrade: existingState.openTrade || null,
+      onSaveStrategyState
+    });
+
+    runningBalance = result.balance;
+    results.push({ strategyId, ...result });
+  }
+
+  return { userId, balance: runningBalance, results };
+}
+
+async function runMultiUserEngine(userDocs, getLivePrices, runSingleStrategy, onSaveStrategyState) {
+  const neededSymbols = await collectNeededSymbols(userDocs);
+  if (neededSymbols.length === 0) return [];
+
+  const livePrices = await getLivePrices(neededSymbols);
+
+  const allResults = [];
+  for (const userDoc of userDocs) {
+    const result = await processUserStrategies(
+      userDoc.id,
+      userDoc.data,
+      livePrices,
+      runSingleStrategy,
+      onSaveStrategyState
+    );
+    allResults.push(result);
+  }
+  return allResults;
+}
+
+module.exports = {
+  getAllowedStrategies,
+  collectNeededSymbols,
+  processUserStrategies,
+  runMultiUserEngine
+};
