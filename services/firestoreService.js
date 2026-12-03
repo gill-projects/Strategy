@@ -13,15 +13,14 @@
 const admin = require("firebase-admin");
 
 if (!admin.apps.length) {
+  // The whole service account JSON file goes into one secret
+  // (FIREBASE_SERVICE_ACCOUNT_JSON), pasted exactly as downloaded from
+  // Firebase. This avoids manually splitting it into three separate
+  // fields, which is easy to get wrong (missing characters, broken
+  // private key formatting, etc).
+  const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
   admin.initializeApp({
-    credential: admin.credential.cert({
-      projectId: process.env.FIREBASE_PROJECT_ID,
-      clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-      // GitHub Secrets store the key as one line, so real newlines become
-      // the two characters "\" + "n" — this turns them back into real
-      // newlines, which the private key needs to parse correctly.
-      privateKey: (process.env.FIREBASE_PRIVATE_KEY || "").replace(/\\n/g, "\n")
-    })
+    credential: admin.credential.cert(serviceAccount)
   });
 }
 
