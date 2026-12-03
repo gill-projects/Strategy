@@ -1,10 +1,13 @@
 // config/tokens.js
-// All tradable symbols. "binance_public" symbols are fetched live from
-// Binance's public (no-API-key) endpoint. "gold_existing" means you plug in
-// your own existing gold-price function (see services/priceService.js).
+// All tradable symbols are fetched live from Binance's public
+// (no-API-key) endpoint.
+//
+// XAU (gold) uses PAXGUSDT — PAX Gold, a Binance-listed token backed
+// 1-for-1 by a troy ounce of real gold — so its price tracks the real
+// gold price without needing a separate gold API.
 
 const SUPPORTED_TOKENS = {
-  XAU: { source: "gold_existing" },
+  XAU: { source: "binance_public", symbol: "PAXGUSDT" },
 
   BTCUSDT: { source: "binance_public", symbol: "BTCUSDT" },
   ETHUSDT: { source: "binance_public", symbol: "ETHUSDT" },
