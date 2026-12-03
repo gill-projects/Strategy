@@ -1,0 +1,16 @@
+{
+  "name": "gold-trade-bot",
+  "version": "1.0.0",
+  "description": "Multi-symbol (gold + crypto) paper-trading strategy bot",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.0.0"
+  },
+  "license": "ISC"
+}
