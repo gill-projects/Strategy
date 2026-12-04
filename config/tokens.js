@@ -26,4 +26,17 @@ const SUPPORTED_TOKENS = {
 // A user may run at most this many enabled strategies at the same time.
 const MAX_ACTIVE_STRATEGIES_PER_USER = 2;
 
-module.exports = { SUPPORTED_TOKENS, MAX_ACTIVE_STRATEGIES_PER_USER };
+// A user may set/reset their demo balance at most this many times, ever.
+// Enforced here (backend) since the frontend can never write balance
+// directly — see firestore.rules ("userBots/{userId}" write: false).
+const MAX_BALANCE_SET_COUNT = 2;
+const MIN_ALLOWED_BALANCE = 100;
+const MAX_ALLOWED_BALANCE = 50000;
+
+module.exports = {
+  SUPPORTED_TOKENS,
+  MAX_ACTIVE_STRATEGIES_PER_USER,
+  MAX_BALANCE_SET_COUNT,
+  MIN_ALLOWED_BALANCE,
+  MAX_ALLOWED_BALANCE
+};
