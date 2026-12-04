@@ -1,14 +1,45 @@
+
 // services/balanceService.js
 
+function roundMoney(value) {
+  const number = Number(value);
+
+  if (!Number.isFinite(number)) {
+    return 0;
+  }
+
+  return Number(number.toFixed(2));
+}
+
 function getUserBalance(userDocData) {
-  const rawBalance = userDocData && userDocData.balance;
+  const rawBalance = userDocData?.balance;
   const numericBalance = Number(rawBalance);
-  return Number.isFinite(numericBalance) && numericBalance >= 0 ? numericBalance : 0;
+
+  if (!Number.isFinite(numericBalance) || numericBalance < 0) {
+    return 0;
+  }
+
+  return roundMoney(numericBalance);
 }
 
 function applyPnlToBalance(currentBalance, pnlAmount) {
-  const updated = Number(currentBalance) + Number(pnlAmount);
-  return Number.isFinite(updated) && updated >= 0 ? Number(updated.toFixed(2)) : 0;
+  const balance = Number(currentBalance);
+  const pnl = Number(pnlAmount);
+
+  if (!Number.isFinite(balance) || balance < 0) {
+    return 0;
+  }
+
+  if (!Number.isFinite(pnl)) {
+    return roundMoney(balance);
+  }
+
+  const updated = balance + pnl;
+
+  return updated >= 0 ? roundMoney(updated) : 0;
 }
 
-module.exports = { getUserBalance, applyPnlToBalance };
+module.exports = {
+  getUserBalance,
+  applyPnlToBalance
+};
