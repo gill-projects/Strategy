@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bullion Desk — Multi-Asset Strategy Terminal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --obsidian: #0c0e11;
+      --panel: #15181d;
+      --panel-raised: #1b1f26;
+      --hairline: #262b33;
+      --gold: #c9a35f;
+      --gold-bright: #e8c37f;
+      --ink: #eceae4;
+      --ink-dim: #8b8e96;
+      --buy: #39c07a;
+      --buy-soft: rgba(57, 192, 122, 0.12);
+      --sell: #e2574f;
+      --sell-soft: rgba(226, 87, 79, 0.12);
+      --warn: #d99a3f;
+      --warn-soft: rgba(217, 154, 63, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--obsidian);
+      color: var(--ink);
+      font-family: "Inter", system-ui, sans-serif;
+      min-height: 100vh;
+      padding-bottom: 48px;
+    }
+
+    .mono { font-family: "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums; }
+    .display { font-family: "Space Grotesk", sans-serif; }
+
+    /* Top bar */
+    .topbar {
+      background: var(--panel);
+      border-bottom: 1px solid var(--hairline);
+      padding: 14px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-mark {
+      width: 9px; height: 9px; border-radius: 2px;
+      background: var(--gold);
+      transform: rotate(45deg);
+    }
+    .brand-name { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 1.05rem; letter-spacing: 0.01em; }
+    .brand-sub { font-size: 0.72rem; color: var(--ink-dim); margin-top: -2px; }
+
+    .auth-box { display: flex; align-items: center; gap: 8px; }
+    .user-chip {
+      font-size: 0.78rem; color: var(--ink-dim);
+      background: var(--panel-raised); padding: 6px 11px;
+      border-radius: 7px; border: 1px solid var(--hairline);
+      max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+
+    /* Ticker strip — the characteristic "trading desk" element */
+    .ticker-wrap {
+      background: #0a0c0f;
+      border-bottom: 1px solid var(--hairline);
+      overflow-x: auto;
+      white-space: nowrap;
+      padding: 9px 0;
+      scrollbar-width: none;
+    }
+    .ticker-wrap::-webkit-scrollbar { display: none; }
+    .ticker-item {
+      display: inline-flex; align-items: baseline; gap: 7px;
+      padding: 0 16px; border-right: 1px solid var(--hairline);
+    }
+    .ticker-item:first-child { padding-left: 18px; }
+    .ticker-sym { font-size: 0.74rem; color: var(--ink-dim); letter-spacing: 0.02em; }
+    .ticker-price { font-size: 0.82rem; font-weight: 600; }
+
+    .container { max-width: 620px; margin: 0 auto; padding: 16px 14px 0; }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 14px;
+    }
+
+    .panel-accent { border-left: 3px solid var(--gold); }
+
+    .panel-title {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 0.95rem; font-weight: 700;
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .panel-title small { font-size: 0.72rem; color: var(--ink-dim); font-weight: 500; }
+
+    /* Account summary */
+    .balance-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+    .balance-figure { font-size: 1.9rem; font-weight: 600; }
+    .balance-unit { font-size: 0.85rem; color: var(--ink-dim); margin-left: 4px; }
+    .quota-text { font-size: 0.78rem; color: var(--ink-dim); margin-top: 6px; }
+
+    /* Buttons */
+    .btn {
+      border: none; border-radius: 8px; padding: 10px 16px;
+      font-weight: 600; font-size: 0.86rem; cursor: pointer;
+      font-family: inherit; transition: filter 0.12s ease, opacity 0.12s ease;
+    }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn:hover:not(:disabled) { filter: brightness(1.08); }
+
+    .btn-gold { background: var(--gold); color: #1a1406; }
+    .btn-outline { background: transparent; color: var(--ink); border: 1px solid var(--hairline); }
+    .btn-outline:hover:not(:disabled) { border-color: var(--gold); }
+    .btn-buy { background: var(--buy); color: #04140b; }
+    .btn-sell { background: var(--sell); color: #fff; }
+    .btn-ghost { background: transparent; color: var(--ink-dim); border: 1px solid var(--hairline); padding: 7px 12px; font-size: 0.8rem; }
+
+    /* Strategy builder */
+    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    .field label { font-size: 0.78rem; color: var(--ink-dim); }
+
+    select, input[type="number"] {
+      background: var(--panel-raised); color: var(--ink);
+      border: 1px solid var(--hairline); border-radius: 8px;
+      padding: 10px 12px; font-size: 0.92rem; font-family: inherit; outline: none; width: 100%;
+    }
+    select:focus, input:focus { border-color: var(--gold); }
+
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .form-grid .field.span-2 { grid-column: 1 / -1; }
+
+    .side-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .side-btn {
+      padding: 10px; border-radius: 8px; font-weight: 700; font-size: 0.85rem;
+      border: 1px solid var(--hairline); background: var(--panel-raised);
+      color: var(--ink-dim); cursor: pointer; font-family: inherit;
+    }
+    .side-btn.on-buy { background: var(--buy-soft); border-color: var(--buy); color: var(--buy); }
+    .side-btn.on-sell { background: var(--sell-soft); border-color: var(--sell); color: var(--sell); }
+
+    /* Row-style lists (not identical card grid) */
+    .row-list .row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 0; border-bottom: 1px solid var(--hairline); gap: 10px;
+    }
+    .row-list .row:last-child { border-bottom: none; }
+    .row-main { display: flex; flex-direction: column; gap: 3px; }
+    .row-title { font-weight: 600; font-size: 0.92rem; display: flex; align-items: center; gap: 8px; }
+    .row-sub { font-size: 0.76rem; color: var(--ink-dim); }
+    .row-actions { display: flex; gap: 7px; align-items: center; flex-shrink: 0; }
+
+    .tag {
+      font-size: 0.68rem; font-weight: 700; padding: 2px 7px; border-radius: 5px;
+      letter-spacing: 0.02em;
+    }
+    .tag-buy { background: var(--buy-soft); color: var(--buy); }
+    .tag-sell { background: var(--sell-soft); color: var(--sell); }
+    .tag-warn { background: var(--warn-soft); color: var(--warn); }
+
+    .empty-note { color: var(--ink-dim); font-size: 0.85rem; padding: 6px 0; }
+
+    .collapsible-header { cursor: pointer; user-select: none; }
+    .hidden { display: none !important; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(5, 6, 8, 0.78);
+      display: flex; justify-content: center; align-items: center; padding: 16px; z-index: 50;
+    }
+    .modal-box {
+      background: var(--panel-raised); border: 1px solid var(--hairline); border-radius: 14px;
+      max-width: 420px; width: 100%; padding: 20px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .modal-title { font-family: "Space Grotesk", sans-serif; font-size: 1.02rem; font-weight: 700; }
+    .modal-text { font-size: 0.86rem; color: var(--ink-dim); line-height: 1.55; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+
+    .toast {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      background: #20242b; color: var(--ink); border: 1px solid var(--hairline);
+      padding: 10px 18px; border-radius: 9px; font-size: 0.85rem; z-index: 60;
+      max-width: 90vw;
+    }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark"></span>
+      <div>
+        <div class="brand-name">Bullion Desk</div>
+        <div class="brand-sub">Multi-asset strategy terminal</div>
+      </div>
+    </div>
+    <div class="auth-box">
+      <span id="userLabel" class="user-chip">Not signed in</span>
+      <button id="loginBtn" class="btn btn-gold">Sign in with Google</button>
+      <button id="logoutBtn" class="btn btn-outline hidden">Sign out</button>
+    </div>
+  </header>
+
+  <div class="ticker-wrap" id="tickerStrip">
+    <!-- ticker items injected by script -->
+  </div>
+
+  <main class="container">
+
+    <!-- Account summary -->
+    <section class="panel panel-accent">
+      <div class="panel-title"><span>Account</span></div>
+      <div class="balance-row">
+        <div>
+          <span id="balanceDisplay" class="balance-figure mono">0.00</span>
+          <span class="balance-unit">USDT demo balance</span>
+          <div id="balanceQuotaText" class="quota-text">Checking balance-set quota…</div>
+        </div>
+        <button id="openBalanceModalBtn" class="btn btn-outline" disabled>Request balance</button>
+      </div>
+    </section>
+
+    <!-- Strategy builder -->
+    <section class="panel">
+      <div class="panel-title">
+        <span>New strategy</span>
+        <small>13 supported assets</small>
+      </div>
+
+      <div class="field">
+        <label>Asset</label>
+        <select id="symbolSelect">
+          <option value="XAU">XAU — Gold</option>
+          <option value="BTCUSDT" selected>BTCUSDT — Bitcoin</option>
+          <option value="ETHUSDT">ETHUSDT — Ethereum</option>
+          <option value="SOLUSDT">SOLUSDT — Solana</option>
+          <option value="BNBUSDT">BNBUSDT — BNB</option>
+          <option value="XRPUSDT">XRPUSDT — XRP</option>
+          <option value="AVAXUSDT">AVAXUSDT — Avalanche</option>
+          <option value="LINKUSDT">LINKUSDT — Chainlink</option>
+          <option value="DOTUSDT">DOTUSDT — Polkadot</option>
+          <option value="LTCUSDT">LTCUSDT — Litecoin</option>
+          <option value="ALTUSDT">ALTUSDT — AltLayer</option>
+          <option value="AAVEUSDT">AAVEUSDT — Aave</option>
+          <option value="BCHUSDT">BCHUSDT — Bitcoin Cash</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>Direction</label>
+        <div class="side-toggle">
+          <button type="button" id="buySideBtn" class="side-btn on-buy">BUY / LONG</button>
+          <button type="button" id="sellSideBtn" class="side-btn">SELL / SHORT</button>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label>Trade size (USDT)</label>
+          <input type="number" id="tradeSizeInput" value="100" min="10" step="10" />
+        </div>
+        <div class="field">
+          <label>Take profit (%)</label>
+          <input type="number" id="tpInput" value="0.5" min="0.1" step="0.1" />
+        </div>
+        <div class="field span-2">
+          <label>Stop loss (%)</label>
+          <input type="number" id="slInput" value="0.5" min="0.1" step="0.1" />
+        </div>
+      </div>
+
+      <button id="addStrategyBtn" class="btn btn-gold" disabled style="width: 100%; margin-top: 4px;">Save strategy</button>
+    </section>
+
+    <!-- Strategies list -->
+    <section class="panel">
+      <div class="panel-title">
+        <span>Your strategies</span>
+        <small id="activeCountDisplay">0 / 2 active</small>
+      </div>
+      <div id="strategiesList" class="row-list">
+        <div class="empty-note">Sign in to load your strategies.</div>
+      </div>
+    </section>
+
+    <!-- Open positions -->
+    <section class="panel">
+      <div class="panel-title collapsible-header" data-target="openTradesBody">
+        <span>Open positions</span>
+        <small>show / hide ▾</small>
+      </div>
+      <div id="openTradesBody">
+        <div id="openTradesList" class="row-list">
+          <div class="empty-note">No open positions.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Closed trades -->
+    <section class="panel">
+      <div class="panel-title collapsible-header" data-target="closedTradesBody">
+        <span>Trade history</span>
+        <small>show / hide ▾</small>
+      </div>
+      <div id="closedTradesBody" class="hidden">
+        <div id="closedTradesList" class="row-list">
+          <div class="empty-note">No closed trades yet.</div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Balance request modal -->
+  <div id="balanceModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="modal-title">Request demo balance</div>
+      <div id="balanceModalWarning" class="modal-text"></div>
+      <div class="field">
+        <label>Amount (100 – 50,000 USDT)</label>
+        <input type="number" id="newBalanceInput" min="100" max="50000" value="10000" step="100" />
+      </div>
+      <div class="modal-actions">
+        <button id="cancelBalanceBtn" class="btn btn-outline">Cancel</button>
+        <button id="confirmBalanceBtn" class="btn btn-gold">Submit request</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete confirmation modal -->
+  <div id="deleteModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="modal-title">Delete this strategy?</div>
+      <div class="modal-text">This can't be undone. Its settings will be permanently removed.</div>
+      <div class="modal-actions">
+        <button id="cancelDeleteBtn" class="btn btn-outline">Keep it</button>
+        <button id="confirmDeleteBtn" class="btn btn-sell">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc,
+      collection, onSnapshot, query, orderBy, limit
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // Fill in with your Firebase project's web app config
+    // (Firebase Console → Project settings → General → Your apps → Web app)
+    const firebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT.firebaseapp.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT.appspot.com",
+      messagingSenderId: "YOUR_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+
+    // Keep in sync with config/tokens.js on the backend.
+    const MAX_ACTIVE_STRATEGIES = 2;
+    const MAX_BALANCE_SET_COUNT = 2;
+    const MIN_BALANCE = 100;
+    const MAX_BALANCE = 50000;
+
+    // Asset list for the ticker strip and the strategy form.
+    // XAU previews via PAXGUSDT (Binance's gold-backed token) — strategies
+    // are still stored as "XAU", matching config/tokens.js on the backend.
+    const TICKER_ASSETS = [
+      { label: "XAU", binanceSymbol: "PAXGUSDT" },
+      { label: "BTCUSDT", binanceSymbol: "BTCUSDT" },
+      { label: "ETHUSDT", binanceSymbol: "ETHUSDT" },
+      { label: "SOLUSDT", binanceSymbol: "SOLUSDT" },
+      { label: "BNBUSDT", binanceSymbol: "BNBUSDT" },
+      { label: "XRPUSDT", binanceSymbol: "XRPUSDT" },
+      { label: "AVAXUSDT", binanceSymbol: "AVAXUSDT" },
+      { label: "LINKUSDT", binanceSymbol: "LINKUSDT" },
+      { label: "DOTUSDT", binanceSymbol: "DOTUSDT" },
+      { label: "LTCUSDT", binanceSymbol: "LTCUSDT" },
+      { label: "ALTUSDT", binanceSymbol: "ALTUSDT" },
+      { label: "AAVEUSDT", binanceSymbol: "AAVEUSDT" },
+      { label: "BCHUSDT", binanceSymbol: "BCHUSDT" }
+    ];
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const provider = new GoogleAuthProvider();
+
+    let currentUser = null;
+    let selectedSide = "long";
+    let pendingDeleteId = null;
+    let lastSeenBalanceResultAt = 0;
+    let unsubscribers = [];
+
+    // Account doc (balance etc.) — read-only for the client; only the
+    // backend bot can ever write it.
+    let accountData = { balance: 0, balanceSetCount: 0 };
+    let strategiesData = [];       // from config subcollection
+    let openTradesData = [];       // from state subcollection
+    let closedTradesData = [];     // from trades subcollection
+
+    // UI elements
+    const loginBtn = document.getElementById("loginBtn");
+    const logoutBtn = document.getElementById("logoutBtn");
+    const userLabel = document.getElementById("userLabel");
+    const balanceDisplay = document.getElementById("balanceDisplay");
+    const balanceQuotaText = document.getElementById("balanceQuotaText");
+    const openBalanceModalBtn = document.getElementById("openBalanceModalBtn");
+    const activeCountDisplay = document.getElementById("activeCountDisplay");
+    const symbolSelect = document.getElementById("symbolSelect");
+    const buySideBtn = document.getElementById("buySideBtn");
+    const sellSideBtn = document.getElementById("sellSideBtn");
+    const tradeSizeInput = document.getElementById("tradeSizeInput");
+    const tpInput = document.getElementById("tpInput");
+    const slInput = document.getElementById("slInput");
+    const addStrategyBtn = document.getElementById("addStrategyBtn");
+    const strategiesList = document.getElementById("strategiesList");
+    const openTradesList = document.getElementById("openTradesList");
+    const closedTradesList = document.getElementById("closedTradesList");
+    const tickerStrip = document.getElementById("tickerStrip");
+
+    const balanceModal = document.getElementById("balanceModal");
+    const balanceModalWarning = document.getElementById("balanceModalWarning");
+    const newBalanceInput = document.getElementById("newBalanceInput");
+    const cancelBalanceBtn = document.getElementById("cancelBalanceBtn");
+    const confirmBalanceBtn = document.getElementById("confirmBalanceBtn");
+
+    const deleteModal = document.getElementById("deleteModal");
+    const cancelDeleteBtn = document.getElementById("cancelDeleteBtn");
+    const confirmDeleteBtn = document.getElementById("confirmDeleteBtn");
+    const toastEl = document.getElementById("toast");
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.remove("hidden");
+      setTimeout(() => toastEl.classList.add("hidden"), 3400);
+    }
+
+    function fmt(n, digits = 2) {
+      const num = Number(n);
+      return Number.isFinite(num) ? num.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }) : "--";
+    }
+
+    // Collapsible sections
+    document.querySelectorAll(".collapsible-header").forEach((header) => {
+      header.addEventListener("click", () => {
+        document.getElementById(header.getAttribute("data-target")).classList.toggle("hidden");
+      });
+    });
+
+    // Direction toggle
+    buySideBtn.addEventListener("click", () => {
+      selectedSide = "long";
+      buySideBtn.classList.add("on-buy");
+      sellSideBtn.classList.remove("on-sell");
+    });
+    sellSideBtn.addEventListener("click", () => {
+      selectedSide = "short";
+      sellSideBtn.classList.add("on-sell");
+      buySideBtn.classList.remove("on-buy");
+    });
+
+    // Ticker strip — live prices, refreshed periodically
+    function renderTicker(prices) {
+      tickerStrip.innerHTML = TICKER_ASSETS.map((asset) => {
+        const p = prices[asset.binanceSymbol];
+        return `
+          <span class="ticker-item">
+            <span class="ticker-sym">${asset.label}</span>
+            <span class="ticker-price mono">${p != null ? fmt(p, p < 10 ? 4 : 2) : "…"}</span>
+          </span>
+        `;
+      }).join("");
+    }
+
+    async function refreshTicker() {
+      const prices = {};
+      await Promise.all(
+        TICKER_ASSETS.map(async (asset) => {
+          try {
+            const res = await fetch(`https://data-api.binance.vision/api/v3/ticker/price?symbol=${asset.binanceSymbol}`);
+            const data = await res.json();
+            const price = Number(data.price);
+            if (Number.isFinite(price)) prices[asset.binanceSymbol] = price;
+          } catch {
+            // leave this one blank on failure; others still render
+          }
+        })
+      );
+      renderTicker(prices);
+    }
+
+    refreshTicker();
+    setInterval(refreshTicker, 15000);
+
+    // Auth actions
+    loginBtn.addEventListener("click", async () => {
+      try {
+        await signInWithPopup(auth, provider);
+      } catch (err) {
+        showToast("Sign-in failed: " + err.message);
+      }
+    });
+
+    logoutBtn.addEventListener("click", async () => {
+      await signOut(auth);
+    });
+
+    function clearSubscriptions() {
+      unsubscribers.forEach((unsub) => unsub());
+      unsubscribers = [];
+    }
+
+    onAuthStateChanged(auth, async (user) => {
+      clearSubscriptions();
+      currentUser = user;
+
+      if (!user) {
+        userLabel.textContent = "Not signed in";
+        loginBtn.classList.remove("hidden");
+        logoutBtn.classList.add("hidden");
+        openBalanceModalBtn.disabled = true;
+        addStrategyBtn.disabled = true;
+        strategiesList.innerHTML = `<div class="empty-note">Sign in to load your strategies.</div>`;
+        openTradesList.innerHTML = `<div class="empty-note">Sign in to view open positions.</div>`;
+        closedTradesList.innerHTML = `<div class="empty-note">Sign in to view trade history.</div>`;
+        balanceDisplay.textContent = "0.00";
+        balanceQuotaText.textContent = "";
+        return;
+      }
+
+      userLabel.textContent = user.email || user.displayName || "User";
+      loginBtn.classList.add("hidden");
+      logoutBtn.classList.remove("hidden");
+      addStrategyBtn.disabled = false;
+
+      const userRef = doc(db, "userBots", user.uid);
+
+      // The backend bot creates this doc on its next run (up to ~5 min) for
+      // a brand-new user — the frontend can never create it itself.
+      unsubscribers.push(
+        onSnapshot(userRef, (snap) => {
+          if (!snap.exists()) {
+            balanceQuotaText.textContent = "Setting up your account — this can take a few minutes on first sign-in.";
+            openBalanceModalBtn.disabled = true;
+            return;
+          }
+          accountData = snap.data() || {};
+          renderAccount();
+        })
+      );
+
+      // Strategies: one doc per strategy, "balanceRequest" is reserved.
+      unsubscribers.push(
+        onSnapshot(collection(db, "userBots", user.uid, "config"), (snap) => {
+          strategiesData = snap.docs
+            .filter((d) => d.id !== "balanceRequest")
+            .map((d) => ({ id: d.id, ...d.data() }));
+          renderStrategies();
+        })
+      );
+
+      // Open positions: one doc per strategy, holding { openTrade }.
+      unsubscribers.push(
+        onSnapshot(collection(db, "userBots", user.uid, "state"), (snap) => {
+          openTradesData = snap.docs
+            .filter((d) => d.id !== "balanceRequest" && d.data().openTrade)
+            .map((d) => d.data().openTrade);
+          renderOpenTrades();
+
+          // Balance request result also lives here.
+          const resultDoc = snap.docs.find((d) => d.id === "balanceRequest");
+          if (resultDoc) handleBalanceResult(resultDoc.data());
+        })
+      );
+
+      // Closed trades, most recent first.
+      unsubscribers.push(
+        onSnapshot(
+          query(collection(db, "userBots", user.uid, "trades"), orderBy("closedAt", "desc"), limit(15)),
+          (snap) => {
+            closedTradesData = snap.docs.map((d) => d.data());
+            renderClosedTrades();
+          }
+        )
+      );
+    });
+
+    function handleBalanceResult(result) {
+      const processedAt = Number(result.processedAt) || 0;
+      if (processedAt <= lastSeenBalanceResultAt) return;
+      lastSeenBalanceResultAt = processedAt;
+
+      if (result.status === "approved") {
+        showToast(`Balance set to ${fmt(result.newBalance)} USDT.`);
+      } else if (result.status === "rejected") {
+        showToast(`Balance request declined: ${result.reason}`);
+      }
+    }
+
+    function renderAccount() {
+      const bal = Number(accountData.balance) || 0;
+      const usedCount = Number(accountData.balanceSetCount) || 0;
+      const remaining = Math.max(0, MAX_BALANCE_SET_COUNT - usedCount);
+
+      balanceDisplay.textContent = fmt(bal);
+
+      if (remaining > 0) {
+        balanceQuotaText.textContent = `${remaining} of ${MAX_BALANCE_SET_COUNT} balance requests remaining`;
+        openBalanceModalBtn.disabled = false;
+        openBalanceModalBtn.textContent = usedCount === 0 ? "Request balance" : "Reset balance (last chance)";
+      } else {
+        balanceQuotaText.textContent = "Balance-set limit reached — contact an admin for more";
+        openBalanceModalBtn.disabled = true;
+        openBalanceModalBtn.textContent = "Limit reached";
+      }
+    }
+
+    function renderStrategies() {
+      const activeCount = strategiesData.filter((s) => s.enabled === true).length;
+      activeCountDisplay.textContent = `${activeCount} / ${MAX_ACTIVE_STRATEGIES} active`;
+
+      if (strategiesData.length === 0) {
+        strategiesList.innerHTML = `<div class="empty-note">No strategies yet — build one above.</div>`;
+        return;
+      }
+
+      strategiesList.innerHTML = strategiesData
+        .map((st) => {
+          const isBuy = st.side !== "short";
+          return `
+            <div class="row">
+              <div class="row-main">
+                <div class="row-title">
+                  ${st.symbol}
+                  <span class="tag ${isBuy ? "tag-buy" : "tag-sell"}">${isBuy ? "LONG" : "SHORT"}</span>
+                </div>
+                <div class="row-sub mono">Size ${st.tradeSize} · TP ${st.tpPercent}% · SL ${st.slPercent}%</div>
+              </div>
+              <div class="row-actions">
+                <button class="btn ${st.enabled ? "btn-buy" : "btn-ghost"}" data-toggle-id="${st.id}" style="padding:7px 12px; font-size:0.78rem;">
+                  ${st.enabled ? "ON" : "OFF"}
+                </button>
+                <button class="btn-ghost" data-delete-id="${st.id}" style="border:none; cursor:pointer; color:var(--sell); font-size:1.1rem; background:none; padding:4px 6px;">✕</button>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      strategiesList.querySelectorAll("[data-toggle-id]").forEach((btn) => {
+        btn.addEventListener("click", () => toggleStrategy(btn.getAttribute("data-toggle-id")));
+      });
+      strategiesList.querySelectorAll("[data-delete-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          pendingDeleteId = btn.getAttribute("data-delete-id");
+          deleteModal.classList.remove("hidden");
+        });
+      });
+    }
+
+    function renderOpenTrades() {
+      if (openTradesData.length === 0) {
+        openTradesList.innerHTML = `<div class="empty-note">No open positions.</div>`;
+        return;
+      }
+      openTradesList.innerHTML = openTradesData
+        .map((tr) => {
+          const isBuy = tr.side !== "short";
+          return `
+            <div class="row">
+              <div class="row-main">
+                <div class="row-title">
+                  ${tr.symbol}
+                  <span class="tag ${isBuy ? "tag-buy" : "tag-sell"}">${isBuy ? "LONG" : "SHORT"}</span>
+                </div>
+                <div class="row-sub mono">Entry ${fmt(tr.entryPrice, 4)} · TP ${fmt(tr.tpPrice, 4)} · SL ${fmt(tr.slPrice, 4)}</div>
+              </div>
+              <div class="mono" style="font-weight:600;">${tr.tradeSize} USDT</div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    function renderClosedTrades() {
+      if (closedTradesData.length === 0) {
+        closedTradesList.innerHTML = `<div class="empty-note">No closed trades yet.</div>`;
+        return;
+      }
+      closedTradesList.innerHTML = closedTradesData
+        .map((tr) => {
+          const pnl = Number(tr.pnl) || 0;
+          const isProfit = pnl >= 0;
+          return `
+            <div class="row">
+              <div class="row-main">
+                <div class="row-title">
+                  ${tr.symbol}
+                  <span class="tag ${isProfit ? "tag-buy" : "tag-sell"}">${tr.reason || (isProfit ? "TP" : "SL")}</span>
+                </div>
+                <div class="row-sub mono">${fmt(tr.entryPrice, 4)} → ${fmt(tr.exitPrice, 4)}</div>
+              </div>
+              <div class="mono" style="font-weight:600; color:${isProfit ? "var(--buy)" : "var(--sell)"};">
+                ${isProfit ? "+" : ""}${fmt(pnl)} USDT
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    // Balance request modal
+    openBalanceModalBtn.addEventListener("click", () => {
+      const usedCount = Number(accountData.balanceSetCount) || 0;
+      if (usedCount >= MAX_BALANCE_SET_COUNT) {
+        showToast(`You've used all ${MAX_BALANCE_SET_COUNT} balance requests. Contact an admin for more.`);
+        return;
+      }
+      balanceModalWarning.innerHTML = usedCount === 0
+        ? `You get <strong>${MAX_BALANCE_SET_COUNT} balance requests</strong> total on this account. The bot reviews each request within a few minutes.`
+        : `<strong>Last chance:</strong> this is your final balance request. After this, you'll need to contact an admin for any further change.`;
+      balanceModal.classList.remove("hidden");
+    });
+
+    cancelBalanceBtn.addEventListener("click", () => balanceModal.classList.add("hidden"));
+
+    confirmBalanceBtn.addEventListener("click", async () => {
+      if (!currentUser) return;
+      const amount = Number(newBalanceInput.value);
+      if (!Number.isFinite(amount) || amount < MIN_BALANCE || amount > MAX_BALANCE) {
+        showToast(`Enter an amount between ${MIN_BALANCE} and ${MAX_BALANCE} USDT.`);
+        return;
+      }
+
+      // Write a request, not the balance itself — the bot approves it.
+      await setDoc(doc(db, "userBots", currentUser.uid, "config", "balanceRequest"), {
+        requestedAmount: amount,
+        requestedAt: Date.now()
+      });
+
+      balanceModal.classList.add("hidden");
+      showToast("Request submitted — the bot checks it within a few minutes.");
+    });
+
+    // Add strategy
+    addStrategyBtn.addEventListener("click", async () => {
+      if (!currentUser) return;
+      const activeCount = strategiesData.filter((s) => s.enabled === true).length;
+
+      const tradeSize = Number(tradeSizeInput.value);
+      const tpPercent = Number(tpInput.value);
+      const slPercent = Number(slInput.value);
+
+      if (tradeSize < 10 || tpPercent <= 0 || slPercent <= 0) {
+        showToast("Enter a valid trade size, TP, and SL.");
+        return;
+      }
+
+      const strategyId = "st_" + Date.now();
+      const enabled = activeCount < MAX_ACTIVE_STRATEGIES;
+
+      await setDoc(doc(db, "userBots", currentUser.uid, "config", strategyId), {
+        symbol: symbolSelect.value,
+        side: selectedSide,
+        tradeSize,
+        tpPercent,
+        slPercent,
+        enabled
+      });
+
+      showToast(enabled
+        ? "Strategy saved and active."
+        : `Strategy saved, but left OFF — ${MAX_ACTIVE_STRATEGIES} active strategies already running.`);
+    });
+
+    // Toggle strategy
+    async function toggleStrategy(strategyId) {
+      if (!currentUser) return;
+      const target = strategiesData.find((s) => s.id === strategyId);
+      if (!target) return;
+
+      if (!target.enabled) {
+        const activeCount = strategiesData.filter((s) => s.enabled === true).length;
+        if (activeCount >= MAX_ACTIVE_STRATEGIES) {
+          showToast(`Only ${MAX_ACTIVE_STRATEGIES} strategies can be active at once. Turn one off first.`);
+          return;
+        }
+      }
+
+      await updateDoc(doc(db, "userBots", currentUser.uid, "config", strategyId), {
+        enabled: !target.enabled
+      });
+    }
+
+    // Delete strategy
+    cancelDeleteBtn.addEventListener("click", () => {
+      pendingDeleteId = null;
+      deleteModal.classList.add("hidden");
+    });
+
+    confirmDeleteBtn.addEventListener("click", async () => {
+      if (!currentUser || !pendingDeleteId) return;
+      await deleteDoc(doc(db, "userBots", currentUser.uid, "config", pendingDeleteId));
+      pendingDeleteId = null;
+      deleteModal.classList.add("hidden");
+      showToast("Strategy deleted.");
+    });
+  </script>
+</body>
+</html>
