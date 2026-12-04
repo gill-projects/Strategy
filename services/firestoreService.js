@@ -1,5 +1,15 @@
-
 // services/firestoreService.js
+//
+// Matches this data model:
+//   userBots/{userId}                         -> { balance, balanceSetCount }
+//   userBots/{userId}/config/{strategyId}     -> strategy settings (user-editable)
+//   userBots/{userId}/state/{strategyId}      -> { openTrades: [...] } (backend-only write)
+//   userBots/{userId}/trades/{tradeId}        -> closed trade log      (backend-only write)
+//   adminRequests/{requestId}                 -> 3rd+ balance request, needs admin approval
+//   goldBot/livePrices                        -> public cache of the latest fetched prices
+//
+// goldBot never stores anything user-specific — only prices — so its public
+// read access in your rules stays safe.
 
 const admin = require("firebase-admin");
 const {
@@ -8,61 +18,36 @@ const {
   MAX_ALLOWED_BALANCE
 } = require("../config/tokens");
 
-const ADMIN_EMAIL = "urduadab666@gmail.com";
-const MAX_CLOSED_TRADES = 100;
-const MAX_NOTIFICATIONS = 50;
-const MAX_ACTIVITY_LOGS = 100;
-
 if (!admin.apps.length) {
-  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-  if (!raw) throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON is missing.");
+  // The whole service account JSON file goes into one secret
+  // (FIREBASE_SERVICE_ACCOUNT_JSON), pasted exactly as downloaded from
+  // Firebase. This avoids manually splitting it into three separate
+  // fields, which is easy to get wrong (missing characters, broken
+  // private key formatting, etc).
+  const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
   admin.initializeApp({
-    credential: admin.credential.cert(JSON.parse(raw))
+    credential: admin.credential.cert(serviceAccount)
   });
 }
 
 const db = admin.firestore();
-const FV = admin.firestore.FieldValue;
 
-function toMillis(value) {
-  if (value && typeof value.toMillis === "function") return value.toMillis();
-  if (value && typeof value.toDate === "function") return value.toDate().getTime();
-  if (value instanceof Date) return value.getTime();
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
-}
-
-async function ensureAdminClaim() {
-  try {
-    const user = await admin.auth().getUserByEmail(ADMIN_EMAIL);
-    const claims = user.customClaims || {};
-    if (claims.admin !== true) {
-      await admin.auth().setCustomUserClaims(user.uid, { ...claims, admin: true });
-    }
-  } catch (error) {
-    if (error.code !== "auth/user-not-found") {
-      console.error("Admin claim setup failed:", error.message);
-    }
-  }
-}
-
+// The frontend can never create userBots/{uid} itself (the rules block all
+// client writes to that doc, on purpose). So the backend creates a default
+// record for any signed-up Firebase Auth user who doesn't have one yet.
 async function bootstrapNewUsers() {
-  await ensureAdminClaim();
-
-  const existingIds = new Set(
-    (await db.collection("userBots").listDocuments()).map((ref) => ref.id)
-  );
+  const existingIds = new Set((await db.collection("userBots").listDocuments()).map((ref) => ref.id));
 
   let pageToken;
   do {
     const page = await admin.auth().listUsers(1000, pageToken);
-    for (const user of page.users) {
-      if (!existingIds.has(user.uid)) {
-        await db.collection("userBots").doc(user.uid).set({
-          email: user.email || "",
+    for (const userRecord of page.users) {
+      if (!existingIds.has(userRecord.uid)) {
+        await db.collection("userBots").doc(userRecord.uid).set({
+          email: userRecord.email || "",
           balance: 0,
           balanceSetCount: 0,
-          createdAt: FV.serverTimestamp()
+          createdAt: admin.firestore.FieldValue.serverTimestamp()
         });
       }
     }
@@ -70,377 +55,182 @@ async function bootstrapNewUsers() {
   } while (pageToken);
 }
 
+// Reads every user's top-level balance plus their config and state
+// subcollections, and reshapes them into the { id, data: { balance,
+// strategies, strategyStates } } shape that engine/userEngine.js expects.
 async function fetchAllUserDocs() {
-  const snapshot = await db.collection("userBots").get();
-  const result = [];
+  const userBotsSnapshot = await db.collection("userBots").get();
+  const userDocs = [];
 
-  for (const userDoc of snapshot.docs) {
-    const userId = userDoc.id;
-    const userRef = db.collection("userBots").doc(userId);
-    const [configs, states] = await Promise.all([
-      userRef.collection("config").get(),
-      userRef.collection("state").get()
+  for (const userBotDoc of userBotsSnapshot.docs) {
+    const userId = userBotDoc.id;
+    const userData = userBotDoc.data() || {};
+
+    const [configSnapshot, stateSnapshot] = await Promise.all([
+      db.collection("userBots").doc(userId).collection("config").get(),
+      db.collection("userBots").doc(userId).collection("state").get()
     ]);
 
-    const strategies = configs.docs
+    // "balanceRequest" is a reserved config-doc id: the user writes a
+    // desired demo balance there (their config subcollection is
+    // user-writable), and processBalanceRequests() below actually applies
+    // it after checking the quota/limits. It's never treated as a strategy.
+    const strategies = configSnapshot.docs
       .filter((doc) => doc.id !== "balanceRequest")
-      .map((doc) => ({ ...doc.data(), id: doc.id }));
+      .map((doc) => ({ id: doc.id, ...doc.data() }));
 
-    const balanceRequestDoc = configs.docs.find((doc) => doc.id === "balanceRequest");
-    const stateData = {};
-    let balanceRequestDecision = null;
+    const balanceRequestDoc = configSnapshot.docs.find((doc) => doc.id === "balanceRequest");
+    const balanceRequest = balanceRequestDoc ? balanceRequestDoc.data() : null;
 
-    for (const doc of states.docs) {
-      stateData[doc.id] = doc.data();
-      if (doc.id === "balanceRequest") balanceRequestDecision = doc.data();
-    }
+    const strategyStates = {};
+    stateSnapshot.docs.forEach((doc) => {
+      strategyStates[doc.id] = doc.data();
+    });
 
-    result.push({
+    userDocs.push({
       id: userId,
       data: {
-        ...(userDoc.data() || {}),
+        balance: userData.balance,
+        balanceSetCount: userData.balanceSetCount,
         strategies,
-        strategyStates: stateData,
-        balanceRequest: balanceRequestDoc ? balanceRequestDoc.data() : null,
-        balanceRequestDecision
+        strategyStates,
+        balanceRequest
       }
     });
   }
-  return result;
+
+  return userDocs;
 }
 
-function getTradeDocumentId(trade, strategyId) {
-  const id = trade.tradeId ||
-    `${strategyId}_${trade.closedAt || Date.now()}_${trade.entryPrice || 0}`;
-  return String(id).replace(/\//g, "_");
-}
-
-async function trimCollection(userRef, collectionName, limit, timeFields) {
-  const ref = userRef.collection(collectionName);
-  const snapshot = await ref.get();
-  if (snapshot.size <= limit) return;
-
-  const docs = snapshot.docs.sort((a, b) => {
-    const aData = a.data();
-    const bData = b.data();
-    const aTime = toMillis(timeFields.map((key) => aData[key]).find(Boolean) || 0);
-    const bTime = toMillis(timeFields.map((key) => bData[key]).find(Boolean) || 0);
-    return bTime - aTime;
-  });
-
-  const remove = docs.slice(limit);
-  for (let i = 0; i < remove.length; i += 400) {
-    const batch = db.batch();
-    remove.slice(i, i + 400).forEach((doc) => batch.delete(doc.ref));
-    await batch.commit();
-  }
-}
-
-async function trimClosedTrades(userRef) {
-  return trimCollection(userRef, "trades", MAX_CLOSED_TRADES,
-    ["closedAt", "savedAt", "createdAt"]);
-}
-
-async function addNotification(userRef, data) {
-  await userRef.collection("notifications").add({
-    ...data,
-    createdAt: FV.serverTimestamp()
-  });
-  await trimCollection(userRef, "notifications", MAX_NOTIFICATIONS,
-    ["createdAt", "timestamp"]);
-}
-
-async function addActivityLog(userRef, data) {
-  await userRef.collection("activityLogs").add({
-    ...data,
-    createdAt: FV.serverTimestamp()
-  });
-  await trimCollection(userRef, "activityLogs", MAX_ACTIVITY_LOGS,
-    ["createdAt"]);
-}
-
-async function saveStrategyState(state) {
-  const {
-    userId, strategyId, balance, openTrades, openTrade, closedTrades, closedTrade
-  } = state;
-
-  if (!userId || !strategyId) {
-    throw new Error("userId and strategyId are required.");
-  }
-
+// Persists one strategy's latest balance/open trades, and logs any trades
+// that closed this tick (a strategy can close more than one at once, if
+// maxOpenTrades > 1).
+async function saveStrategyState({ userId, strategyId, balance, openTrades, closedTrades }) {
   const userRef = db.collection("userBots").doc(userId);
-  const stateRef = userRef.collection("state").doc(String(strategyId));
-  let validOpenTrades = [];
 
-  if (Array.isArray(openTrades)) validOpenTrades = openTrades;
-  else if (openTrade && typeof openTrade === "object") validOpenTrades = [openTrade];
+  await userRef.set({ balance }, { merge: true });
+  await userRef.collection("state").doc(strategyId).set({ openTrades: openTrades || [] }, { merge: true });
 
-  let toSave = Array.isArray(closedTrades) ? closedTrades : [];
-  if (!toSave.length && closedTrade) toSave = [closedTrade];
-
-  const unique = new Map();
-  for (const trade of toSave) {
-    if (!trade || typeof trade !== "object") continue;
-    const tradeId = getTradeDocumentId(trade, strategyId);
-    unique.set(tradeId, { ...trade, tradeId, strategyId: String(strategyId) });
-  }
-
-  const tradesRef = userRef.collection("trades");
-  const trades = [...unique.entries()];
-
-  for (let i = 0; i < trades.length; i += 400) {
-    const batch = db.batch();
-    trades.slice(i, i + 400).forEach(([tradeId, trade]) => {
-      batch.set(tradesRef.doc(tradeId), {
-        ...trade,
-        userId,
-        savedAt: FV.serverTimestamp()
-      }, { merge: true });
-    });
-    await batch.commit();
-  }
-
-  const latestClosedTrade = trades.length
-    ? trades[trades.length - 1][1]
-    : (closedTrade || null);
-
-  const batch = db.batch();
-  batch.set(userRef, {
-    balance: Number(balance) || 0,
-    updatedAt: FV.serverTimestamp()
-  }, { merge: true });
-  batch.set(stateRef, {
-    strategyId: String(strategyId),
-    balance: Number(balance) || 0,
-    openTrades: validOpenTrades,
-    openTrade: validOpenTrades[0] || null,
-    closedTrade: latestClosedTrade,
-    updatedAt: FV.serverTimestamp()
-  }, { merge: true });
-  await batch.commit();
-
-  if (trades.length) await trimClosedTrades(userRef);
-}
-
-async function verifyAdmin(uid) {
-  if (!uid) return false;
-  try {
-    const user = await admin.auth().getUser(uid);
-    return user.email === ADMIN_EMAIL &&
-      user.customClaims &&
-      user.customClaims.admin === true;
-  } catch (_) {
-    return false;
+  for (const trade of closedTrades || []) {
+    await userRef.collection("trades").add(trade);
   }
 }
 
-async function processAdminBalanceDecision(userDoc) {
-  const decision = userDoc.data.balanceRequestDecision;
-  if (!decision || decision.status !== "pending" ||
-      !["approve", "reject"].includes(decision.adminDecision)) {
-    return;
-  }
-
-  const userRef = db.collection("userBots").doc(userDoc.id);
-  const requestRef = userRef.collection("state").doc("balanceRequest");
-
-  if (!(await verifyAdmin(decision.adminDecisionBy))) {
-    console.error(`Ignoring unauthorized Admin decision for ${userDoc.id}.`);
-    await requestRef.set({
-      adminDecision: FV.delete(),
-      adminDecisionBy: FV.delete(),
-      adminDecisionAt: FV.delete(),
-      securityNote: "Unauthorized Admin decision ignored."
-    }, { merge: true });
-    return;
-  }
-
-  const amount = Number(decision.requestedAmount);
-
-  if (decision.adminDecision === "reject") {
-    const reason = decision.adminReason || "Rejected by Admin.";
-    await requestRef.set({
-      status: "rejected",
-      reason,
-      processedAt: Date.now()
-    }, { merge: true });
-
-    await addNotification(userRef, {
-      type: "balance_request",
-      title: "Balance request rejected",
-      message: reason,
-      status: "rejected"
-    });
-    await addActivityLog(userRef, {
-      type: "balance_request_rejected",
-      message: "Balance request rejected by Admin.",
-      amount: Number.isFinite(amount) ? amount : null
-    });
-    return;
-  }
-
-  if (!Number.isFinite(amount) ||
-      amount < MIN_ALLOWED_BALANCE ||
-      amount > MAX_ALLOWED_BALANCE) {
-    const reason = `Amount must be between ${MIN_ALLOWED_BALANCE} and ${MAX_ALLOWED_BALANCE}.`;
-    await requestRef.set({
-      status: "rejected",
-      reason,
-      processedAt: Date.now()
-    }, { merge: true });
-    await addNotification(userRef, {
-      type: "balance_request",
-      title: "Balance request rejected",
-      message: reason,
-      status: "rejected"
-    });
-    return;
-  }
-
-  const newBalance = Number(amount.toFixed(2));
-  const userSnapshot = await userRef.get();
-  const newCount = (Number(userSnapshot.data()?.balanceSetCount) || 0) + 1;
-
-  await db.runTransaction(async (transaction) => {
-    transaction.set(userRef, {
-      balance: newBalance,
-      balanceSetCount: newCount,
-      updatedAt: FV.serverTimestamp()
-    }, { merge: true });
-    transaction.set(requestRef, {
-      status: "approved",
-      newBalance,
-      balanceSetCount: newCount,
-      processedAt: Date.now()
-    }, { merge: true });
-  });
-
-  await addNotification(userRef, {
-    type: "balance_request",
-    title: "Balance request approved",
-    message: `Your balance request was approved. New balance: ${newBalance}.`,
-    status: "approved",
-    amount: newBalance
-  });
-  await addActivityLog(userRef, {
-    type: "balance_request_approved",
-    message: "Balance request approved by Admin.",
-    amount: newBalance
-  });
-}
-
+// Checks every user's pending balance request (written by the frontend to
+// config/balanceRequest, which users are allowed to write) and either
+// applies it (updating balance + balanceSetCount on the user's top-level
+// doc, which only the backend can write) or rejects it — enforcing the
+// quota and min/max limits server-side, since the frontend's own checks
+// can always be bypassed. The outcome is written to state/balanceRequest
+// (user-readable, backend-only-writable) so the frontend can show it.
 async function processBalanceRequests(userDocs) {
   for (const userDoc of userDocs) {
-    const userId = userDoc.id;
-    const userRef = db.collection("userBots").doc(userId);
-
-    await processAdminBalanceDecision(userDoc);
-
     const request = userDoc.data.balanceRequest;
     if (!request) continue;
 
-    const requestRef = userRef.collection("config").doc("balanceRequest");
-    const resultRef = userRef.collection("state").doc("balanceRequest");
+    const userId = userDoc.id;
+    const userRef = db.collection("userBots").doc(userId);
     const usedCount = Number(userDoc.data.balanceSetCount) || 0;
-    const amount = Number(request.requestedAmount);
+    const requestedAmount = Number(request.requestedAmount);
 
-    if (!Number.isFinite(amount) ||
-        amount < MIN_ALLOWED_BALANCE ||
-        amount > MAX_ALLOWED_BALANCE) {
-      const reason = `Amount must be between ${MIN_ALLOWED_BALANCE} and ${MAX_ALLOWED_BALANCE}.`;
-      await resultRef.set({
-        status: "rejected",
-        requestedAmount: Number.isFinite(amount) ? amount : null,
-        reason,
-        processedAt: Date.now()
-      }, { merge: true });
-      await requestRef.delete();
-      await addNotification(userRef, {
-        type: "balance_request",
-        title: "Balance request rejected",
-        message: reason,
-        status: "rejected"
-      });
-      await addActivityLog(userRef, {
-        type: "balance_request_rejected",
-        message: "Balance request rejected because the amount was invalid.",
-        amount: Number.isFinite(amount) ? amount : null
-      });
-      continue;
-    }
+    let result;
 
     if (usedCount >= MAX_BALANCE_SET_COUNT) {
-      await resultRef.set({
+      // The automatic quota is used up — queue this for a human admin to
+      // approve or reject, instead of rejecting it outright.
+      await db.collection("adminRequests").add({
+        userId,
+        requestedAmount,
+        requestedAt: Date.now(),
         status: "pending",
-        requestedAmount: Number(amount.toFixed(2)),
-        requestedAt: request.requestedAt || Date.now(),
-        submittedAt: Date.now(),
-        adminDecision: FV.delete(),
-        adminDecisionBy: FV.delete(),
-        adminDecisionAt: FV.delete(),
-        reason: "Waiting for Admin approval."
-      }, { merge: true });
-      await requestRef.delete();
+        notifiedAt: null
+      });
+      result = {
+        status: "pending_admin",
+        reason: `Automatic balance-set quota (${MAX_BALANCE_SET_COUNT}) already used — sent to an admin for approval.`,
+        processedAt: Date.now()
+      };
+    } else if (
+      !Number.isFinite(requestedAmount) ||
+      requestedAmount < MIN_ALLOWED_BALANCE ||
+      requestedAmount > MAX_ALLOWED_BALANCE
+    ) {
+      result = {
+        status: "rejected",
+        reason: `Amount must be between ${MIN_ALLOWED_BALANCE} and ${MAX_ALLOWED_BALANCE}.`,
+        processedAt: Date.now()
+      };
+    } else {
+      const newBalance = Number(requestedAmount.toFixed(2));
+      const newCount = usedCount + 1;
 
-      await addNotification(userRef, {
-        type: "balance_request",
-        title: "Balance request pending",
-        message: "Your balance request is waiting for Admin approval.",
-        status: "pending",
-        amount: Number(amount.toFixed(2))
-      });
-      await addActivityLog(userRef, {
-        type: "balance_request_pending",
-        message: "Balance request submitted for Admin approval.",
-        amount: Number(amount.toFixed(2))
-      });
-      continue;
+      await userRef.set({ balance: newBalance, balanceSetCount: newCount }, { merge: true });
+
+      // Keep in-memory copy current too, in case this tick's strategies run
+      // right after this for the same user.
+      userDoc.data.balance = newBalance;
+      userDoc.data.balanceSetCount = newCount;
+
+      result = { status: "approved", newBalance, remainingSets: MAX_BALANCE_SET_COUNT - newCount, processedAt: Date.now() };
     }
 
-    const newBalance = Number(amount.toFixed(2));
-    const newCount = usedCount + 1;
-
-    await db.runTransaction(async (transaction) => {
-      transaction.set(userRef, {
-        balance: newBalance,
-        balanceSetCount: newCount,
-        updatedAt: FV.serverTimestamp()
-      }, { merge: true });
-      transaction.set(resultRef, {
-        status: "approved",
-        newBalance,
-        remainingAutomaticSets: Math.max(0, MAX_BALANCE_SET_COUNT - newCount),
-        processedAt: Date.now()
-      }, { merge: true });
-      transaction.delete(requestRef);
-    });
-
-    await addNotification(userRef, {
-      type: "balance_request",
-      title: "Balance request approved",
-      message: `Your balance request was approved. New balance: ${newBalance}.`,
-      status: "approved",
-      amount: newBalance
-    });
-    await addActivityLog(userRef, {
-      type: "balance_request_approved",
-      message: "Balance request automatically approved.",
-      amount: newBalance
-    });
+    await userRef.collection("state").doc("balanceRequest").set(result, { merge: true });
+    await userRef.collection("config").doc("balanceRequest").delete();
   }
 }
 
+// Applies whatever decision the admin made (via the frontend's admin panel,
+// which can only set status to "approved" or "rejected" on an
+// adminRequests doc — enforced by firestore.rules, not by this code).
+// Approved requests get the balance actually set here (only the backend
+// can write it); either way, the user is notified through
+// state/balanceRequest, same as the automatic flow.
+async function processAdminApprovals() {
+  const pendingDecisions = await db
+    .collection("adminRequests")
+    .where("status", "in", ["approved", "rejected"])
+    .where("notifiedAt", "==", null)
+    .get();
+
+  for (const requestDoc of pendingDecisions.docs) {
+    const request = requestDoc.data();
+    const userRef = db.collection("userBots").doc(request.userId);
+
+    let result;
+    if (request.status === "approved") {
+      const newBalance = Number(Number(request.requestedAmount).toFixed(2));
+      await userRef.set({ balance: newBalance }, { merge: true });
+      result = { status: "approved", newBalance, processedAt: Date.now() };
+    } else {
+      result = {
+        status: "rejected",
+        reason: "An admin declined this balance request.",
+        processedAt: Date.now()
+      };
+    }
+
+    await userRef.collection("state").doc("balanceRequest").set(result, { merge: true });
+    await requestDoc.ref.update({ notifiedAt: admin.firestore.FieldValue.serverTimestamp() });
+  }
+}
+
+// Caches the latest fetched prices somewhere public, so a future app/website
+// can show live prices without needing to log in.
 async function cacheLivePrices(prices) {
-  await db.collection("goldBot").doc("livePrices").set({
-    prices,
-    updatedAt: FV.serverTimestamp()
-  }, { merge: true });
+  await db.collection("goldBot").doc("livePrices").set(
+    {
+      prices,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp()
+    },
+    { merge: true }
+  );
 }
 
 module.exports = {
   bootstrapNewUsers,
   fetchAllUserDocs,
   processBalanceRequests,
+  processAdminApprovals,
   saveStrategyState,
   cacheLivePrices
 };
