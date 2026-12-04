@@ -9,126 +9,30 @@ const {
 const { getUserBalance } = require("../services/balanceService");
 
 // --------------------------------------------------
-// Basic helpers
+// Allowed strategies
 // --------------------------------------------------
 
-function getUserId(userDoc) {
-  return (
-    userDoc?.userId ||
-    userDoc?.uid ||
-    userDoc?.id ||
-    userDoc?.user?.uid ||
-    null
-  );
-}
-
-function getStrategyId(strategy) {
-  return strategy?.id || strategy?.strategyId || strategy?.docId || null;
-}
-
-function isSupportedSymbol(symbol) {
-  if (!symbol || !SUPPORTED_TOKENS) return false;
-
-  if (Array.isArray(SUPPORTED_TOKENS)) {
-    return SUPPORTED_TOKENS.includes(symbol);
-  }
-
-  return Object.prototype.hasOwnProperty.call(
-    SUPPORTED_TOKENS,
-    symbol
-  );
-}
-
-function getStrategyCollection(userDoc) {
-  if (Array.isArray(userDoc?.strategies)) {
-    return userDoc.strategies;
-  }
-
-  if (Array.isArray(userDoc?.config)) {
-    return userDoc.config;
-  }
-
-  if (Array.isArray(userDoc?.config?.strategies)) {
-    return userDoc.config.strategies;
-  }
-
-  if (Array.isArray(userDoc?.strategyConfigs)) {
-    return userDoc.strategyConfigs;
-  }
-
-  if (userDoc?.config && typeof userDoc.config === "object") {
-    return Object.entries(userDoc.config)
-      .filter(([, value]) => value && typeof value === "object")
-      .map(([id, value]) => ({
-        id,
-        ...value
-      }));
-  }
-
-  return [];
-}
-
-function getStrategyStates(userDoc) {
-  return (
-    userDoc?.strategyStates ||
-    userDoc?.states ||
-    userDoc?.state ||
-    {}
-  );
-}
-
-function getOpenTrades(strategyState) {
-  if (Array.isArray(strategyState?.openTrades)) {
-    return strategyState.openTrades;
-  }
-
-  // Backward compatibility with the old single-trade format.
-  if (
-    strategyState?.openTrade &&
-    typeof strategyState.openTrade === "object"
-  ) {
-    return [strategyState.openTrade];
-  }
-
-  return [];
-}
-
-// --------------------------------------------------
-// Strategy selection
-// --------------------------------------------------
-
-function getAllowedStrategies(userDoc) {
-  const strategies = getStrategyCollection(userDoc);
+function getAllowedStrategies(userStrategies) {
+  if (!Array.isArray(userStrategies)) return [];
 
   const maxActive = Math.max(
     1,
-    Math.floor(
-      Number(MAX_ACTIVE_STRATEGIES_PER_USER) || 2
-    )
+    Math.floor(Number(MAX_ACTIVE_STRATEGIES_PER_USER) || 2)
   );
 
-  return strategies
+  return userStrategies
     .filter((strategy) => {
-      if (!strategy || typeof strategy !== "object") {
-        return false;
-      }
-
-      const enabled =
-        strategy.enabled === true ||
-        strategy.isActive === true;
-
-      const symbol = strategy.symbol;
-
       return (
-        enabled &&
-        Boolean(getStrategyId(strategy)) &&
-        isSupportedSymbol(symbol)
+        strategy &&
+        strategy.enabled === true &&
+        strategy.id &&
+        strategy.symbol &&
+        SUPPORTED_TOKENS[strategy.symbol]
       );
     })
     .slice(0, maxActive)
     .map((strategy) => ({
       ...strategy,
-      id: getStrategyId(strategy),
       maxOpenTrades: Math.max(
         1,
         Math.floor(Number(strategy.maxOpenTrades) || 1)
@@ -137,125 +41,85 @@ function getAllowedStrategies(userDoc) {
 }
 
 // --------------------------------------------------
-// Collect symbols needed for all users
+// Collect required symbols
 // --------------------------------------------------
 
-function collectNeededSymbols(userDocs = []) {
-  const symbols = new Set();
+async function collectNeededSymbols(userDocs = []) {
+  const needed = new Set();
 
   for (const userDoc of userDocs) {
-    const strategies = getAllowedStrategies(userDoc);
+    const userData = userDoc?.data || {};
+    const allowed = getAllowedStrategies(userData.strategies);
 
-    for (const strategy of strategies) {
-      if (strategy.symbol) {
-        symbols.add(strategy.symbol);
-      }
+    for (const strategy of allowed) {
+      needed.add(strategy.symbol);
     }
   }
 
-  return [...symbols];
+  return Array.from(needed);
 }
 
 // --------------------------------------------------
-// Price helpers
+// Read multiple open trades
 // --------------------------------------------------
 
-function getCurrentPrice(prices, symbol) {
-  if (!prices || !symbol) return 0;
-
-  let value;
-
-  if (prices instanceof Map) {
-    value = prices.get(symbol);
-  } else {
-    value = prices[symbol];
+function getOpenTrades(existingState) {
+  if (Array.isArray(existingState?.openTrades)) {
+    return existingState.openTrades;
   }
 
-  // Support price objects such as { price: 123 }.
-  if (value && typeof value === "object") {
-    value = value.price ?? value.currentPrice ?? value.lastPrice;
+  // Old format compatibility
+  if (
+    existingState?.openTrade &&
+    typeof existingState.openTrade === "object"
+  ) {
+    return [existingState.openTrade];
   }
 
-  const price = Number(value);
-
-  return Number.isFinite(price) && price > 0
-    ? price
-    : 0;
+  return [];
 }
 
 // --------------------------------------------------
-// Process one user's strategies
+// Process strategies for one user
 // --------------------------------------------------
 
 async function processUserStrategies(
-  userDoc,
+  userId,
+  userDocData,
   prices,
   runSingleStrategy,
-  saveStrategyState
+  onSaveStrategyState
 ) {
-  const userId = getUserId(userDoc);
+  const rawStrategies = Array.isArray(userDocData?.strategies)
+    ? userDocData.strategies
+    : [];
 
-  if (!userId) {
-    return {
-      userId: null,
-      balance: 0,
-      results: [],
-      error: "Missing user ID"
-    };
-  }
+  const allowedStrategies = getAllowedStrategies(rawStrategies);
 
-  if (typeof runSingleStrategy !== "function") {
-    throw new Error("runSingleStrategy must be a function");
-  }
+  const strategyStates = userDocData?.strategyStates || {};
 
-  if (typeof saveStrategyState !== "function") {
-    throw new Error("saveStrategyState must be a function");
-  }
-
-  const strategies = getAllowedStrategies(userDoc);
-  const strategyStates = getStrategyStates(userDoc);
-
-  let runningBalance = Number(
-    await getUserBalance(userDoc)
-  );
-
-  if (!Number.isFinite(runningBalance)) {
-    runningBalance = Number(
-      userDoc?.balance ??
-      userDoc?.account?.balance ??
-      0
-    );
-  }
+  let runningBalance = Number(getUserBalance(userDocData)) || 0;
 
   const results = [];
 
-  // Process sequentially so each strategy receives
-  // the updated shared user balance.
-  for (const strategy of strategies) {
-    const strategyId = strategy.id;
+  for (const strategy of allowedStrategies) {
+    const symbol = strategy.symbol;
+    const tokenInfo = SUPPORTED_TOKENS[symbol];
 
-    const strategyState =
-      strategyStates[strategyId] || {};
+    const currentPrice = Number(prices?.[symbol]);
 
-    const openTrades = getOpenTrades(strategyState);
-
-    const currentPrice = getCurrentPrice(
-      prices,
-      strategy.symbol
-    );
-
-    // No valid market price: do not open or modify trades.
-    if (!currentPrice) {
-      results.push({
-        strategyId,
-        symbol: strategy.symbol,
-        skipped: true,
-        reason: "Market price unavailable",
-        openTrades
-      });
-
+    if (
+      !tokenInfo ||
+      !Number.isFinite(currentPrice) ||
+      currentPrice <= 0
+    ) {
       continue;
     }
+
+    const strategyId = strategy.id;
+    const existingState = strategyStates[strategyId] || {};
+
+    const openTrades = getOpenTrades(existingState);
 
     const result = await runSingleStrategy(
       userId,
@@ -264,17 +128,16 @@ async function processUserStrategies(
       {
         balance: runningBalance,
 
-        // New multi-trade format
+        // Multiple trade support
         openTrades,
 
         // Backward compatibility
         openTrade: openTrades[0] || null,
 
-        // Per-strategy open-trade limit
+        // Individual strategy limit
         maxOpenTrades: strategy.maxOpenTrades,
 
-        // Save updated state through Firestore service
-        onSaveStrategyState: saveStrategyState
+        onSaveStrategyState
       }
     );
 
@@ -284,8 +147,10 @@ async function processUserStrategies(
 
     results.push({
       strategyId,
-      symbol: strategy.symbol,
+      symbol,
       balance: runningBalance,
+
+      // New format
       openTrades: result?.openTrades || [],
       closedTrades: result?.closedTrades || [],
 
@@ -307,50 +172,45 @@ async function processUserStrategies(
 // --------------------------------------------------
 
 async function runMultiUserEngine(
-  userDocs = [],
-  getLivePricesAndCache,
+  userDocs,
+  getLivePrices,
   runSingleStrategy,
-  saveStrategyState
+  onSaveStrategyState
 ) {
   if (!Array.isArray(userDocs) || userDocs.length === 0) {
     return [];
   }
 
-  if (typeof getLivePricesAndCache !== "function") {
-    throw new Error("getLivePricesAndCache must be a function");
+  if (typeof getLivePrices !== "function") {
+    throw new Error("getLivePrices must be a function");
   }
 
-  const neededSymbols = collectNeededSymbols(userDocs);
+  const neededSymbols = await collectNeededSymbols(userDocs);
 
   if (neededSymbols.length === 0) {
     return [];
   }
 
-  // Fetch market prices for all required symbols.
-  const priceResult = await getLivePricesAndCache(
-    neededSymbols
-  );
+  const livePrices = await getLivePrices(neededSymbols);
 
-  const prices =
-    priceResult?.prices ||
-    priceResult?.data ||
-    priceResult;
+  const allResults = [];
 
-  const userResults = [];
-
-  // Process users independently.
   for (const userDoc of userDocs) {
+    const userId = userDoc.id;
+    const userData = userDoc.data || {};
+
     const result = await processUserStrategies(
-      userDoc,
-      prices,
+      userId,
+      userData,
+      livePrices,
       runSingleStrategy,
-      saveStrategyState
+      onSaveStrategyState
     );
 
-    userResults.push(result);
+    allResults.push(result);
   }
 
-  return userResults;
+  return allResults;
 }
 
 // --------------------------------------------------
