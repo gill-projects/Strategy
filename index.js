@@ -7,7 +7,9 @@ const { getLivePrices } = require("./services/priceService");
 const { runSingleStrategy } = require("./engine/strategyEngine");
 const { runMultiUserEngine } = require("./engine/userEngine");
 const {
+  bootstrapNewUsers,
   fetchAllUserDocs,
+  processBalanceRequests,
   saveStrategyState,
   cacheLivePrices
 } = require("./services/firestoreService");
@@ -21,7 +23,9 @@ async function getLivePricesAndCache(neededSymbols) {
 }
 
 async function tick() {
+  await bootstrapNewUsers();
   const userDocs = await fetchAllUserDocs();
+  await processBalanceRequests(userDocs);
   return runMultiUserEngine(userDocs, getLivePricesAndCache, runSingleStrategy, saveStrategyState);
 }
 
