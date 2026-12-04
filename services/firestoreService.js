@@ -1,16 +1,8 @@
+
 // services/firestoreService.js
-//
-// Matches this data model (matches your security rules):
-//   userBots/{userId}                         -> { balance }
-//   userBots/{userId}/config/{strategyId}     -> strategy settings (user-editable)
-//   userBots/{userId}/state/{strategyId}      -> { openTrade }      (backend-only write)
-//   userBots/{userId}/trades/{tradeId}        -> closed trade log  (backend-only write)
-//   goldBot/livePrices                        -> public cache of the latest fetched prices
-//
-// goldBot never stores anything user-specific — only prices — so its public
-// read access in your rules stays safe.
 
 const admin = require("firebase-admin");
+
 const {
   MAX_BALANCE_SET_COUNT,
   MIN_ALLOWED_BALANCE,
@@ -18,12 +10,14 @@ const {
 } = require("../config/tokens");
 
 if (!admin.apps.length) {
-  // The whole service account JSON file goes into one secret
-  // (FIREBASE_SERVICE_ACCOUNT_JSON), pasted exactly as downloaded from
-  // Firebase. This avoids manually splitting it into three separate
-  // fields, which is easy to get wrong (missing characters, broken
-  // private key formatting, etc).
-  const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+  const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+
+  if (!serviceAccountJson) {
+    throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON is missing.");
+  }
+
+  const serviceAccount = JSON.parse(serviceAccountJson);
+
   admin.initializeApp({
     credential: admin.credential.cert(serviceAccount)
   });
@@ -31,15 +25,24 @@ if (!admin.apps.length) {
 
 const db = admin.firestore();
 
-// The frontend can never create userBots/{uid} itself (the rules block all
-// client writes to that doc, on purpose). So the backend creates a default
-// record for any signed-up Firebase Auth user who doesn't have one yet.
+const MAX_CLOSED_TRADES = 100;
+
+// --------------------------------------------------
+// CREATE DEFAULT RECORDS FOR NEW USERS
+// --------------------------------------------------
+
 async function bootstrapNewUsers() {
-  const existingIds = new Set((await db.collection("userBots").listDocuments()).map((ref) => ref.id));
+  const existingIds = new Set(
+    (
+      await db.collection("userBots").listDocuments()
+    ).map((ref) => ref.id)
+  );
 
   let pageToken;
+
   do {
     const page = await admin.auth().listUsers(1000, pageToken);
+
     for (const userRecord of page.users) {
       if (!existingIds.has(userRecord.uid)) {
         await db.collection("userBots").doc(userRecord.uid).set({
@@ -50,13 +53,15 @@ async function bootstrapNewUsers() {
         });
       }
     }
+
     pageToken = page.pageToken;
   } while (pageToken);
 }
 
-// Reads every user's top-level balance plus their config and state
-// subcollections, and reshapes them into the { id, data: { balance,
-// strategies, strategyStates } } shape that engine/userEngine.js expects.
+// --------------------------------------------------
+// FETCH USERS, STRATEGIES AND STRATEGY STATES
+// --------------------------------------------------
+
 async function fetchAllUserDocs() {
   const userBotsSnapshot = await db.collection("userBots").get();
   const userDocs = [];
@@ -65,32 +70,38 @@ async function fetchAllUserDocs() {
     const userId = userBotDoc.id;
     const userData = userBotDoc.data() || {};
 
+    const userRef = db.collection("userBots").doc(userId);
+
     const [configSnapshot, stateSnapshot] = await Promise.all([
-      db.collection("userBots").doc(userId).collection("config").get(),
-      db.collection("userBots").doc(userId).collection("state").get()
+      userRef.collection("config").get(),
+      userRef.collection("state").get()
     ]);
 
-    // "balanceRequest" is a reserved config-doc id: the user writes a
-    // desired demo balance there (their config subcollection is
-    // user-writable), and processBalanceRequests() below actually applies
-    // it after checking the quota/limits. It's never treated as a strategy.
     const strategies = configSnapshot.docs
       .filter((doc) => doc.id !== "balanceRequest")
-      .map((doc) => ({ id: doc.id, ...doc.data() }));
+      .map((doc) => ({
+        ...doc.data(),
+        id: doc.id
+      }));
 
-    const balanceRequestDoc = configSnapshot.docs.find((doc) => doc.id === "balanceRequest");
-    const balanceRequest = balanceRequestDoc ? balanceRequestDoc.data() : null;
+    const balanceRequestDoc = configSnapshot.docs.find(
+      (doc) => doc.id === "balanceRequest"
+    );
+
+    const balanceRequest = balanceRequestDoc
+      ? balanceRequestDoc.data()
+      : null;
 
     const strategyStates = {};
-    stateSnapshot.docs.forEach((doc) => {
+
+    for (const doc of stateSnapshot.docs) {
       strategyStates[doc.id] = doc.data();
-    });
+    }
 
     userDocs.push({
       id: userId,
       data: {
-        balance: userData.balance,
-        balanceSetCount: userData.balanceSetCount,
+        ...userData,
         strategies,
         strategyStates,
         balanceRequest
@@ -101,32 +112,191 @@ async function fetchAllUserDocs() {
   return userDocs;
 }
 
-// Persists one strategy's latest balance/open trade, and logs any closed trade.
-async function saveStrategyState({ userId, strategyId, balance, openTrade, closedTrade }) {
-  const userRef = db.collection("userBots").doc(userId);
+// --------------------------------------------------
+// GENERATE A SAFE CLOSED-TRADE DOCUMENT ID
+// --------------------------------------------------
 
-  await userRef.set({ balance }, { merge: true });
-  await userRef.collection("state").doc(strategyId).set({ openTrade }, { merge: true });
+function getTradeDocumentId(trade, strategyId) {
+  const originalId =
+    trade.tradeId ||
+    `${strategyId}_${trade.closedAt || Date.now()}_${trade.entryPrice || 0}`;
 
-  if (closedTrade) {
-    await userRef.collection("trades").add(closedTrade);
+  return String(originalId).replace(/\//g, "_");
+}
+
+// --------------------------------------------------
+// KEEP ONLY THE LATEST 100 CLOSED TRADES
+// --------------------------------------------------
+
+async function trimClosedTrades(userRef) {
+  const tradesRef = userRef.collection("trades");
+  const snapshot = await tradesRef.get();
+
+  if (snapshot.size <= MAX_CLOSED_TRADES) {
+    return;
+  }
+
+  const sortedDocs = snapshot.docs.sort((a, b) => {
+    const aData = a.data();
+    const bData = b.data();
+
+    const aTime = Number(aData.closedAt || aData.createdAt || 0);
+    const bTime = Number(bData.closedAt || bData.createdAt || 0);
+
+    return bTime - aTime;
+  });
+
+  const docsToDelete = sortedDocs.slice(MAX_CLOSED_TRADES);
+
+  for (let i = 0; i < docsToDelete.length; i += 400) {
+    const batch = db.batch();
+
+    docsToDelete.slice(i, i + 400).forEach((doc) => {
+      batch.delete(doc.ref);
+    });
+
+    await batch.commit();
   }
 }
 
-// Checks every user's pending balance request (written by the frontend to
-// config/balanceRequest, which users are allowed to write) and either
-// applies it (updating balance + balanceSetCount on the user's top-level
-// doc, which only the backend can write) or rejects it — enforcing the
-// quota and min/max limits server-side, since the frontend's own checks
-// can always be bypassed. The outcome is written to state/balanceRequest
-// (user-readable, backend-only-writable) so the frontend can show it.
+// --------------------------------------------------
+// SAVE STRATEGY STATE AND CLOSED TRADES
+// --------------------------------------------------
+
+async function saveStrategyState(state) {
+  const {
+    userId,
+    strategyId,
+    balance,
+    openTrades,
+    openTrade,
+    closedTrades,
+    closedTrade
+  } = state;
+
+  if (!userId || !strategyId) {
+    throw new Error("userId and strategyId are required.");
+  }
+
+  const userRef = db.collection("userBots").doc(userId);
+
+  const stateRef = userRef
+    .collection("state")
+    .doc(String(strategyId));
+
+  // Support both the new openTrades array and old openTrade format.
+  let validOpenTrades = [];
+
+  if (Array.isArray(openTrades)) {
+    validOpenTrades = openTrades;
+  } else if (openTrade && typeof openTrade === "object") {
+    validOpenTrades = [openTrade];
+  }
+
+  // Save every newly closed trade separately.
+  let tradesToSave = Array.isArray(closedTrades)
+    ? closedTrades
+    : [];
+
+  // Backward compatibility with older engine output.
+  if (tradesToSave.length === 0 && closedTrade) {
+    tradesToSave = [closedTrade];
+  }
+
+  const uniqueTrades = new Map();
+
+  for (const trade of tradesToSave) {
+    if (!trade || typeof trade !== "object") continue;
+
+    const tradeId = getTradeDocumentId(trade, strategyId);
+
+    uniqueTrades.set(tradeId, {
+      ...trade,
+      tradeId,
+      strategyId: String(strategyId)
+    });
+  }
+
+  const tradesRef = userRef.collection("trades");
+  const trades = Array.from(uniqueTrades.entries());
+
+  // Write closed trades in safe batch sizes.
+  for (let i = 0; i < trades.length; i += 400) {
+    const batch = db.batch();
+
+    trades.slice(i, i + 400).forEach(([tradeId, trade]) => {
+      batch.set(
+        tradesRef.doc(tradeId),
+        {
+          ...trade,
+          userId,
+          savedAt: admin.firestore.FieldValue.serverTimestamp()
+        },
+        { merge: true }
+      );
+    });
+
+    await batch.commit();
+  }
+
+  const latestClosedTrade =
+    trades.length > 0
+      ? trades[trades.length - 1][1]
+      : closedTrade || null;
+
+  // Save the latest balance and strategy state.
+  const batch = db.batch();
+
+  batch.set(
+    userRef,
+    {
+      balance: Number(balance) || 0,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp()
+    },
+    { merge: true }
+  );
+
+  batch.set(
+    stateRef,
+    {
+      strategyId: String(strategyId),
+      balance: Number(balance) || 0,
+
+      // New multi-trade format.
+      openTrades: validOpenTrades,
+
+      // Legacy compatibility.
+      openTrade: validOpenTrades[0] || null,
+
+      // Latest closed trade for compatibility and display.
+      closedTrade: latestClosedTrade,
+
+      updatedAt: admin.firestore.FieldValue.serverTimestamp()
+    },
+    { merge: true }
+  );
+
+  await batch.commit();
+
+  // Keep only the latest 100 closed trades per user.
+  if (trades.length > 0) {
+    await trimClosedTrades(userRef);
+  }
+}
+
+// --------------------------------------------------
+// PROCESS BALANCE REQUESTS
+// --------------------------------------------------
+
 async function processBalanceRequests(userDocs) {
   for (const userDoc of userDocs) {
     const request = userDoc.data.balanceRequest;
+
     if (!request) continue;
 
     const userId = userDoc.id;
     const userRef = db.collection("userBots").doc(userId);
+
     const usedCount = Number(userDoc.data.balanceSetCount) || 0;
     const requestedAmount = Number(request.requestedAmount);
 
@@ -152,23 +322,39 @@ async function processBalanceRequests(userDocs) {
       const newBalance = Number(requestedAmount.toFixed(2));
       const newCount = usedCount + 1;
 
-      await userRef.set({ balance: newBalance, balanceSetCount: newCount }, { merge: true });
+      await userRef.set(
+        {
+          balance: newBalance,
+          balanceSetCount: newCount
+        },
+        { merge: true }
+      );
 
-      // Keep in-memory copy current too, in case this tick's strategies run
-      // right after this for the same user.
       userDoc.data.balance = newBalance;
       userDoc.data.balanceSetCount = newCount;
 
-      result = { status: "approved", newBalance, remainingSets: MAX_BALANCE_SET_COUNT - newCount, processedAt: Date.now() };
+      result = {
+        status: "approved",
+        newBalance,
+        remainingSets: MAX_BALANCE_SET_COUNT - newCount,
+        processedAt: Date.now()
+      };
     }
 
-    await userRef.collection("state").doc("balanceRequest").set(result, { merge: true });
-    await userRef.collection("config").doc("balanceRequest").delete();
+    await userRef.collection("state")
+      .doc("balanceRequest")
+      .set(result, { merge: true });
+
+    await userRef.collection("config")
+      .doc("balanceRequest")
+      .delete();
   }
 }
 
-// Caches the latest fetched prices somewhere public, so a future app/website
-// can show live prices without needing to log in.
+// --------------------------------------------------
+// CACHE LIVE PRICES
+// --------------------------------------------------
+
 async function cacheLivePrices(prices) {
   await db.collection("goldBot").doc("livePrices").set(
     {
@@ -179,4 +365,14 @@ async function cacheLivePrices(prices) {
   );
 }
 
-module.exports = { bootstrapNewUsers, fetchAllUserDocs, processBalanceRequests, saveStrategyState, cacheLivePrices };
+// --------------------------------------------------
+// EXPORTS
+// --------------------------------------------------
+
+module.exports = {
+  bootstrapNewUsers,
+  fetchAllUserDocs,
+  processBalanceRequests,
+  saveStrategyState,
+  cacheLivePrices
+};
