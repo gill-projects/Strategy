@@ -1,11 +1,12 @@
+
 // index.js
-// Runs one "tick" and exits — matches how GitHub Actions executes a job
-// (it starts the process, lets it finish, then stops the runner; the
-// schedule in .github/workflows/run-bot.yml decides how often that happens).
 
 const { getLivePrices } = require("./services/priceService");
+
 const { runSingleStrategy } = require("./engine/strategyEngine");
+
 const { runMultiUserEngine } = require("./engine/userEngine");
+
 const {
   bootstrapNewUsers,
   fetchAllUserDocs,
@@ -14,27 +15,75 @@ const {
   cacheLivePrices
 } = require("./services/firestoreService");
 
-// Fetches live prices as before, and also caches them publicly in
-// goldBot/livePrices so a future app/website can read them without auth.
+// Fetch prices and cache them.
+// A cache failure must not stop the trading engine.
 async function getLivePricesAndCache(neededSymbols) {
   const prices = await getLivePrices(neededSymbols);
-  await cacheLivePrices(prices);
+
+  try {
+    await cacheLivePrices(prices);
+  } catch (error) {
+    console.error(
+      "Live price cache error:",
+      error.message
+    );
+  }
+
   return prices;
 }
 
+// Run one complete trading cycle.
 async function tick() {
+  console.log("Starting Bullion Desk trading engine...");
+
+  // Create missing user records.
   await bootstrapNewUsers();
+
+  // Load users, strategies and existing trade states.
   const userDocs = await fetchAllUserDocs();
+
+  console.log(`Loaded ${userDocs.length} users.`);
+
+  // Process pending balance requests before trading.
   await processBalanceRequests(userDocs);
-  return runMultiUserEngine(userDocs, getLivePricesAndCache, runSingleStrategy, saveStrategyState);
+
+  // Run all permitted active strategies.
+  const results = await runMultiUserEngine(
+    userDocs,
+    getLivePricesAndCache,
+    runSingleStrategy,
+    saveStrategyState
+  );
+
+  console.log("Trading cycle completed.");
+
+  return results;
 }
 
-tick()
-  .then((results) => {
-    console.log("Tick complete:", JSON.stringify(results));
+// Main execution.
+async function main() {
+  try {
+    const results = await tick();
+
+    console.log(
+      "Tick complete:",
+      JSON.stringify(results)
+    );
+
     process.exit(0);
-  })
-  .catch((err) => {
-    console.error("Tick error:", err);
+  } catch (error) {
+    console.error("Tick error:", error);
+
     process.exit(1);
-  });
+  }
+}
+
+// Execute only when this file is run directly.
+if (require.main === module) {
+  main();
+}
+
+module.exports = {
+  tick,
+  getLivePricesAndCache
+};
