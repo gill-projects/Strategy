@@ -1,105 +1,97 @@
-
 // engine/strategyEngine.js
 
-function roundMoney(value) {
-  return Number(Number(value).toFixed(2));
-}
-
-function getValidOpenTrades(context) {
-  // New format: multiple open trades
-  if (Array.isArray(context.openTrades)) {
-    return context.openTrades.map((trade) => ({ ...trade }));
-  }
-
-  // Backward compatibility: old format with one openTrade
-  if (context.openTrade && typeof context.openTrade === "object") {
-    return [{ ...context.openTrade }];
-  }
-
-  return [];
-}
-
-function getTradeLimit(strategy, context) {
-  const configuredLimit =
-    strategy.maxOpenTrades ?? context.maxOpenTrades ?? 1;
-
-  const limit = Math.floor(Number(configuredLimit));
-
-  return Number.isFinite(limit) && limit >= 1 ? limit : 1;
-}
-
+// Runs one strategy for one tick.
+//
+// context.openTrades is an array (a strategy can now hold more than one
+// concurrent trade, up to strategy.maxOpenTrades). Existing trades are
+// always checked for TP/SL, regardless of schedule. A new trade is only
+// opened when context.allowNewEntries is true (false outside the
+// strategy's configured schedule window) AND the strategy is below its
+// maxOpenTrades limit AND there's enough balance.
 async function runSingleStrategy(userId, strategy, currentPrice, context = {}) {
   const {
     balance = 0,
-    onSaveStrategyState = null
+    openTrades = [],
+    onSaveStrategyState = null,
+    allowNewEntries = true
   } = context;
 
-  const price = Number(currentPrice);
+  const strategyId = strategy.id || "default";
   const tpPercent = Number(strategy.tpPercent) || 0.5;
   const slPercent = Number(strategy.slPercent) || 0.5;
   const tradeSize = Number(strategy.tradeSize) || 100;
-  const maxOpenTrades = getTradeLimit(strategy, context);
+  const maxOpenTrades = Math.max(1, Math.min(10, Number(strategy.maxOpenTrades) || 1));
 
-  let nextBalance = roundMoney(Number(balance) || 0);
-  let nextOpenTrades = getValidOpenTrades(context);
+  let nextBalance = Number(balance);
   const closedTrades = [];
+  const stillOpen = [];
 
-  const strategyId = strategy.id || "default";
-  const validPrice = Number.isFinite(price) && price > 0;
+  // 1. Check every existing trade for TP/SL — always, even outside schedule.
+  for (const trade of openTrades) {
+    const isLong = trade.side !== "short";
+    const hitTp = isLong ? currentPrice >= trade.tpPrice : currentPrice <= trade.tpPrice;
+    const hitSl = isLong ? currentPrice <= trade.slPrice : currentPrice >= trade.slPrice;
 
-  // --------------------------------------------------
-  // 1. Check all existing trades for TP / SL
-  // --------------------------------------------------
-
-  if (validPrice) {
-    const remainingTrades = [];
-
-    for (const trade of nextOpenTrades) {
-      const entryPrice = Number(trade.entryPrice);
-      const tpPrice = Number(trade.tpPrice);
-      const slPrice = Number(trade.slPrice);
-      const reservedSize = Number(trade.tradeSize);
-
-      // Keep malformed legacy records untouched.
-      if (
-        !Number.isFinite(entryPrice) ||
-        entryPrice <= 0 ||
-        !Number.isFinite(tpPrice) ||
-        !Number.isFinite(slPrice) ||
-        !Number.isFinite(reservedSize) ||
-        reservedSize <= 0
-      ) {
-        remainingTrades.push(trade);
-        continue;
-      }
-
-      const isLong = trade.side !== "short";
-
-      const hitTp = isLong
-        ? price >= tpPrice
-        : price <= tpPrice;
-
-      const hitSl = isLong
-        ? price <= slPrice
-        : price >= slPrice;
-
-      if (!hitTp && !hitSl) {
-        remainingTrades.push(trade);
-        continue;
-      }
-
+    if (hitTp || hitSl) {
       const rawDiff = isLong
-        ? (price - entryPrice) / entryPrice
-        : (entryPrice - price) / entryPrice;
+        ? (currentPrice - trade.entryPrice) / trade.entryPrice
+        : (trade.entryPrice - currentPrice) / trade.entryPrice;
+      const pnl = Number((trade.tradeSize * rawDiff).toFixed(2));
 
-      const pnl = roundMoney(reservedSize * rawDiff);
-
-      nextBalance = roundMoney(
-        nextBalance + reservedSize + pnl
-      );
-
+      nextBalance = Number((nextBalance + trade.tradeSize + pnl).toFixed(2));
       closedTrades.push({
         ...trade,
+        exitPrice: currentPrice,
+        pnl,
+        reason: hitTp ? "TP" : "SL",
+        closedAt: Date.now()
+      });
+    } else {
+      stillOpen.push(trade);
+    }
+  }
+
+  let nextOpenTrades = stillOpen;
+
+  // 2. Maybe open one new trade — only within schedule, under the limit,
+  // and with enough balance.
+  if (allowNewEntries && nextOpenTrades.length < maxOpenTrades && nextBalance >= tradeSize && currentPrice > 0) {
+    const side = strategy.side === "short" ? "short" : "long";
+    const tpPrice =
+      side === "long" ? currentPrice * (1 + tpPercent / 100) : currentPrice * (1 - tpPercent / 100);
+    const slPrice =
+      side === "long" ? currentPrice * (1 - slPercent / 100) : currentPrice * (1 + slPercent / 100);
+
+    nextBalance = Number((nextBalance - tradeSize).toFixed(2));
+    nextOpenTrades = [
+      ...nextOpenTrades,
+      {
+        strategyId,
+        symbol: strategy.symbol,
+        side,
+        entryPrice: currentPrice,
+        tpPrice,
+        slPrice,
+        tradeSize,
+        openedAt: Date.now()
+      }
+    ];
+  }
+
+  if (typeof onSaveStrategyState === "function") {
+    await onSaveStrategyState({
+      userId,
+      strategyId,
+      balance: nextBalance,
+      openTrades: nextOpenTrades,
+      closedTrades
+    });
+  }
+
+  return { balance: nextBalance, openTrades: nextOpenTrades, closedTrades };
+}
+
+module.exports = { runSingleStrategy };        ...trade,
         exitPrice: price,
         pnl,
         reason: hitTp ? "TP" : "SL",
