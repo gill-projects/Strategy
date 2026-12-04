@@ -1,225 +1,94 @@
+// engine/strategyEngine.js
 
-// engine/userEngine.js
+// Runs one strategy for one tick.
+//
+// context.openTrades is an array (a strategy can now hold more than one
+// concurrent trade, up to strategy.maxOpenTrades). Existing trades are
+// always checked for TP/SL, regardless of schedule. A new trade is only
+// opened when context.allowNewEntries is true (false outside the
+// strategy's configured schedule window) AND the strategy is below its
+// maxOpenTrades limit AND there's enough balance.
+async function runSingleStrategy(userId, strategy, currentPrice, context = {}) {
+  const {
+    balance = 0,
+    openTrades = [],
+    onSaveStrategyState = null,
+    allowNewEntries = true
+  } = context;
 
-const {
-  SUPPORTED_TOKENS,
-  MAX_ACTIVE_STRATEGIES_PER_USER
-} = require("../config/tokens");
+  const strategyId = strategy.id || "default";
+  const tpPercent = Number(strategy.tpPercent) || 0.5;
+  const slPercent = Number(strategy.slPercent) || 0.5;
+  const tradeSize = Number(strategy.tradeSize) || 100;
+  const maxOpenTrades = Math.max(1, Math.min(10, Number(strategy.maxOpenTrades) || 1));
 
-const { getUserBalance } = require("../services/balanceService");
+  let nextBalance = Number(balance);
+  const closedTrades = [];
+  const stillOpen = [];
 
-// --------------------------------------------------
-// Allowed strategies
-// --------------------------------------------------
+  // 1. Check every existing trade for TP/SL — always, even outside schedule.
+  for (const trade of openTrades) {
+    const isLong = trade.side !== "short";
+    const hitTp = isLong ? currentPrice >= trade.tpPrice : currentPrice <= trade.tpPrice;
+    const hitSl = isLong ? currentPrice <= trade.slPrice : currentPrice >= trade.slPrice;
 
-function getAllowedStrategies(userStrategies) {
-  if (!Array.isArray(userStrategies)) return [];
+    if (hitTp || hitSl) {
+      const rawDiff = isLong
+        ? (currentPrice - trade.entryPrice) / trade.entryPrice
+        : (trade.entryPrice - currentPrice) / trade.entryPrice;
+      const pnl = Number((trade.tradeSize * rawDiff).toFixed(2));
 
-  const maxActive = Math.max(
-    1,
-    Math.floor(Number(MAX_ACTIVE_STRATEGIES_PER_USER) || 2)
-  );
-
-  return userStrategies
-    .filter((strategy) => {
-      return (
-        strategy &&
-        strategy.enabled === true &&
-        strategy.id &&
-        strategy.symbol &&
-        SUPPORTED_TOKENS[strategy.symbol]
-      );
-    })
-    .slice(0, maxActive)
-    .map((strategy) => ({
-      ...strategy,
-      maxOpenTrades: Math.max(
-        1,
-        Math.floor(Number(strategy.maxOpenTrades) || 1)
-      )
-    }));
-}
-
-// --------------------------------------------------
-// Collect required symbols
-// --------------------------------------------------
-
-async function collectNeededSymbols(userDocs = []) {
-  const needed = new Set();
-
-  for (const userDoc of userDocs) {
-    const userData = userDoc?.data || {};
-    const allowed = getAllowedStrategies(userData.strategies);
-
-    for (const strategy of allowed) {
-      needed.add(strategy.symbol);
+      nextBalance = Number((nextBalance + trade.tradeSize + pnl).toFixed(2));
+      closedTrades.push({
+        ...trade,
+        exitPrice: currentPrice,
+        pnl,
+        reason: hitTp ? "TP" : "SL",
+        closedAt: Date.now()
+      });
+    } else {
+      stillOpen.push(trade);
     }
   }
 
-  return Array.from(needed);
-}
+  let nextOpenTrades = stillOpen;
 
-// --------------------------------------------------
-// Read multiple open trades
-// --------------------------------------------------
+  // 2. Maybe open one new trade — only within schedule, under the limit,
+  // and with enough balance.
+  if (allowNewEntries && nextOpenTrades.length < maxOpenTrades && nextBalance >= tradeSize && currentPrice > 0) {
+    const side = strategy.side === "short" ? "short" : "long";
+    const tpPrice =
+      side === "long" ? currentPrice * (1 + tpPercent / 100) : currentPrice * (1 - tpPercent / 100);
+    const slPrice =
+      side === "long" ? currentPrice * (1 - slPercent / 100) : currentPrice * (1 + slPercent / 100);
 
-function getOpenTrades(existingState) {
-  if (Array.isArray(existingState?.openTrades)) {
-    return existingState.openTrades;
-  }
-
-  // Old format compatibility
-  if (
-    existingState?.openTrade &&
-    typeof existingState.openTrade === "object"
-  ) {
-    return [existingState.openTrade];
-  }
-
-  return [];
-}
-
-// --------------------------------------------------
-// Process strategies for one user
-// --------------------------------------------------
-
-async function processUserStrategies(
-  userId,
-  userDocData,
-  prices,
-  runSingleStrategy,
-  onSaveStrategyState
-) {
-  const rawStrategies = Array.isArray(userDocData?.strategies)
-    ? userDocData.strategies
-    : [];
-
-  const allowedStrategies = getAllowedStrategies(rawStrategies);
-
-  const strategyStates = userDocData?.strategyStates || {};
-
-  let runningBalance = Number(getUserBalance(userDocData)) || 0;
-
-  const results = [];
-
-  for (const strategy of allowedStrategies) {
-    const symbol = strategy.symbol;
-    const tokenInfo = SUPPORTED_TOKENS[symbol];
-
-    const currentPrice = Number(prices?.[symbol]);
-
-    if (
-      !tokenInfo ||
-      !Number.isFinite(currentPrice) ||
-      currentPrice <= 0
-    ) {
-      continue;
-    }
-
-    const strategyId = strategy.id;
-    const existingState = strategyStates[strategyId] || {};
-
-    const openTrades = getOpenTrades(existingState);
-
-    const result = await runSingleStrategy(
-      userId,
-      strategy,
-      currentPrice,
+    nextBalance = Number((nextBalance - tradeSize).toFixed(2));
+    nextOpenTrades = [
+      ...nextOpenTrades,
       {
-        balance: runningBalance,
-
-        // Multiple trade support
-        openTrades,
-
-        // Backward compatibility
-        openTrade: openTrades[0] || null,
-
-        // Individual strategy limit
-        maxOpenTrades: strategy.maxOpenTrades,
-
-        onSaveStrategyState
+        strategyId,
+        symbol: strategy.symbol,
+        side,
+        entryPrice: currentPrice,
+        tpPrice,
+        slPrice,
+        tradeSize,
+        openedAt: Date.now()
       }
-    );
+    ];
+  }
 
-    if (result && Number.isFinite(Number(result.balance))) {
-      runningBalance = Number(result.balance);
-    }
-
-    results.push({
+  if (typeof onSaveStrategyState === "function") {
+    await onSaveStrategyState({
+      userId,
       strategyId,
-      symbol,
-      balance: runningBalance,
-
-      // New format
-      openTrades: result?.openTrades || [],
-      closedTrades: result?.closedTrades || [],
-
-      // Backward compatibility
-      openTrade: result?.openTrade || null,
-      closedTrade: result?.closedTrade || null
+      balance: nextBalance,
+      openTrades: nextOpenTrades,
+      closedTrades
     });
   }
 
-  return {
-    userId,
-    balance: runningBalance,
-    results
-  };
+  return { balance: nextBalance, openTrades: nextOpenTrades, closedTrades };
 }
 
-// --------------------------------------------------
-// Main multi-user engine
-// --------------------------------------------------
-
-async function runMultiUserEngine(
-  userDocs,
-  getLivePrices,
-  runSingleStrategy,
-  onSaveStrategyState
-) {
-  if (!Array.isArray(userDocs) || userDocs.length === 0) {
-    return [];
-  }
-
-  if (typeof getLivePrices !== "function") {
-    throw new Error("getLivePrices must be a function");
-  }
-
-  const neededSymbols = await collectNeededSymbols(userDocs);
-
-  if (neededSymbols.length === 0) {
-    return [];
-  }
-
-  const livePrices = await getLivePrices(neededSymbols);
-
-  const allResults = [];
-
-  for (const userDoc of userDocs) {
-    const userId = userDoc.id;
-    const userData = userDoc.data || {};
-
-    const result = await processUserStrategies(
-      userId,
-      userData,
-      livePrices,
-      runSingleStrategy,
-      onSaveStrategyState
-    );
-
-    allResults.push(result);
-  }
-
-  return allResults;
-}
-
-// --------------------------------------------------
-// Exports
-// --------------------------------------------------
-
-module.exports = {
-  getAllowedStrategies,
-  collectNeededSymbols,
-  processUserStrategies,
-  runMultiUserEngine
-};
+module.exports = { runSingleStrategy };
