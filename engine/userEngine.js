@@ -1,94 +1,126 @@
-// engine/strategyEngine.js
+// engine/userEngine.js
+const { SUPPORTED_TOKENS, MAX_ACTIVE_STRATEGIES_PER_USER, SCHEDULE_TIMEZONE_OFFSET_HOURS } = require("../config/tokens");
+const { getUserBalance } = require("../services/balanceService");
 
-// Runs one strategy for one tick.
-//
-// context.openTrades is an array (a strategy can now hold more than one
-// concurrent trade, up to strategy.maxOpenTrades). Existing trades are
-// always checked for TP/SL, regardless of schedule. A new trade is only
-// opened when context.allowNewEntries is true (false outside the
-// strategy's configured schedule window) AND the strategy is below its
-// maxOpenTrades limit AND there's enough balance.
-async function runSingleStrategy(userId, strategy, currentPrice, context = {}) {
-  const {
-    balance = 0,
-    openTrades = [],
-    onSaveStrategyState = null,
-    allowNewEntries = true
-  } = context;
+function getAllowedStrategies(userStrategies) {
+  if (!Array.isArray(userStrategies)) return [];
 
-  const strategyId = strategy.id || "default";
-  const tpPercent = Number(strategy.tpPercent) || 0.5;
-  const slPercent = Number(strategy.slPercent) || 0.5;
-  const tradeSize = Number(strategy.tradeSize) || 100;
-  const maxOpenTrades = Math.max(1, Math.min(10, Number(strategy.maxOpenTrades) || 1));
+  const activeOnly = userStrategies.filter((item) => item && item.enabled === true);
+  return activeOnly.slice(0, MAX_ACTIVE_STRATEGIES_PER_USER);
+}
 
-  let nextBalance = Number(balance);
-  const closedTrades = [];
-  const stillOpen = [];
+// A strategy with no "schedule" field is always active (the old, default
+// behaviour). A schedule looks like:
+//   { days: [0,1,2,3,4,5,6], startMinutes: 0, endMinutes: 1439 }
+// days: 0 = Sunday ... 6 = Saturday. start/endMinutes: minutes since
+// midnight, in the fixed schedule timezone (PKT, UTC+5, no DST).
+function isWithinSchedule(strategy, now) {
+  const schedule = strategy.schedule;
+  if (!schedule || !Array.isArray(schedule.days) || schedule.days.length === 0) {
+    return true; // no schedule set = always active
+  }
 
-  // 1. Check every existing trade for TP/SL — always, even outside schedule.
-  for (const trade of openTrades) {
-    const isLong = trade.side !== "short";
-    const hitTp = isLong ? currentPrice >= trade.tpPrice : currentPrice <= trade.tpPrice;
-    const hitSl = isLong ? currentPrice <= trade.slPrice : currentPrice >= trade.slPrice;
+  const shifted = new Date(now.getTime() + SCHEDULE_TIMEZONE_OFFSET_HOURS * 60 * 60 * 1000);
+  const dayOfWeek = shifted.getUTCDay();
+  const minutesNow = shifted.getUTCHours() * 60 + shifted.getUTCMinutes();
 
-    if (hitTp || hitSl) {
-      const rawDiff = isLong
-        ? (currentPrice - trade.entryPrice) / trade.entryPrice
-        : (trade.entryPrice - currentPrice) / trade.entryPrice;
-      const pnl = Number((trade.tradeSize * rawDiff).toFixed(2));
+  const startMinutes = Number(schedule.startMinutes) || 0;
+  const endMinutes = Number(schedule.endMinutes) || 1439;
 
-      nextBalance = Number((nextBalance + trade.tradeSize + pnl).toFixed(2));
-      closedTrades.push({
-        ...trade,
-        exitPrice: currentPrice,
-        pnl,
-        reason: hitTp ? "TP" : "SL",
-        closedAt: Date.now()
-      });
-    } else {
-      stillOpen.push(trade);
+  return schedule.days.includes(dayOfWeek) && minutesNow >= startMinutes && minutesNow <= endMinutes;
+}
+
+async function collectNeededSymbols(userDocs) {
+  const needed = new Set();
+
+  for (const userDoc of userDocs) {
+    const allowed = getAllowedStrategies(userDoc.data.strategies);
+    for (const strategy of allowed) {
+      if (strategy && strategy.symbol && SUPPORTED_TOKENS[strategy.symbol]) {
+        needed.add(strategy.symbol);
+      }
     }
   }
 
-  let nextOpenTrades = stillOpen;
-
-  // 2. Maybe open one new trade — only within schedule, under the limit,
-  // and with enough balance.
-  if (allowNewEntries && nextOpenTrades.length < maxOpenTrades && nextBalance >= tradeSize && currentPrice > 0) {
-    const side = strategy.side === "short" ? "short" : "long";
-    const tpPrice =
-      side === "long" ? currentPrice * (1 + tpPercent / 100) : currentPrice * (1 - tpPercent / 100);
-    const slPrice =
-      side === "long" ? currentPrice * (1 - slPercent / 100) : currentPrice * (1 + slPercent / 100);
-
-    nextBalance = Number((nextBalance - tradeSize).toFixed(2));
-    nextOpenTrades = [
-      ...nextOpenTrades,
-      {
-        strategyId,
-        symbol: strategy.symbol,
-        side,
-        entryPrice: currentPrice,
-        tpPrice,
-        slPrice,
-        tradeSize,
-        openedAt: Date.now()
-      }
-    ];
-  }
-
-  if (typeof onSaveStrategyState === "function") {
-    await onSaveStrategyState({
-      userId,
-      strategyId,
-      balance: nextBalance,
-      openTrades: nextOpenTrades,
-      closedTrades
-    });
-  }
-
-  return { balance: nextBalance, openTrades: nextOpenTrades, closedTrades };
+  return Array.from(needed);
 }
 
-module.exports = { runSingleStrategy };
+// A strategy's state used to store a single `openTrade` (object or null).
+// It now stores `openTrades` (an array). This reads either shape so old
+// data keeps working without a manual migration step.
+function readOpenTrades(existingState) {
+  if (Array.isArray(existingState.openTrades)) return existingState.openTrades;
+  if (existingState.openTrade) return [existingState.openTrade];
+  return [];
+}
+
+// Runs every enabled strategy (up to MAX_ACTIVE_STRATEGIES_PER_USER) for one user.
+// A single shared balance is used across that user's strategies, so a trade
+// opened by strategy #1 reduces the funds available to strategy #2 in the
+// same pass. Each strategy's own open trades are tracked separately under
+// userDocData.strategyStates[strategyId].
+async function processUserStrategies(userId, userDocData, prices, runSingleStrategy, onSaveStrategyState) {
+  const rawStrategies = Array.isArray(userDocData.strategies)
+    ? userDocData.strategies
+    : [];
+
+  const allowedStrategies = getAllowedStrategies(rawStrategies);
+  const strategyStates = userDocData.strategyStates || {};
+  const now = new Date();
+
+  let runningBalance = getUserBalance(userDocData);
+  const results = [];
+
+  for (const strategy of allowedStrategies) {
+    const symbol = strategy.symbol;
+    const tokenInfo = SUPPORTED_TOKENS[symbol];
+    const currentPrice = prices[symbol];
+
+    if (!tokenInfo || typeof currentPrice !== "number" || Number.isNaN(currentPrice)) {
+      continue;
+    }
+
+    const strategyId = strategy.id || "default";
+    const existingState = strategyStates[strategyId] || {};
+
+    const result = await runSingleStrategy(userId, strategy, currentPrice, {
+      balance: runningBalance,
+      openTrades: readOpenTrades(existingState),
+      allowNewEntries: isWithinSchedule(strategy, now),
+      onSaveStrategyState
+    });
+
+    runningBalance = result.balance;
+    results.push({ strategyId, ...result });
+  }
+
+  return { userId, balance: runningBalance, results };
+}
+
+async function runMultiUserEngine(userDocs, getLivePrices, runSingleStrategy, onSaveStrategyState) {
+  const neededSymbols = await collectNeededSymbols(userDocs);
+  if (neededSymbols.length === 0) return [];
+
+  const livePrices = await getLivePrices(neededSymbols);
+
+  const allResults = [];
+  for (const userDoc of userDocs) {
+    const result = await processUserStrategies(
+      userDoc.id,
+      userDoc.data,
+      livePrices,
+      runSingleStrategy,
+      onSaveStrategyState
+    );
+    allResults.push(result);
+  }
+  return allResults;
+}
+
+module.exports = {
+  getAllowedStrategies,
+  isWithinSchedule,
+  collectNeededSymbols,
+  processUserStrategies,
+  runMultiUserEngine
+};
