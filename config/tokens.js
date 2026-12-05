@@ -35,7 +35,10 @@ const MAX_ALLOWED_BALANCE = 50000;
 
 // A strategy's own "Max Open Trades" is user-set but capped here so nobody
 // can set an absurd number by mistake.
-const MAX_OPEN_TRADES_CAP = 10;
+// Raised from 10 -> 20: grid/martingale-style strategies (repeated entries
+// in the same direction, spaced out by a price gap the user defines) need
+// more room than a normal single/few-entry strategy.
+const MAX_OPEN_TRADES_CAP = 20;
 
 // Per-strategy schedules (optional days/time window) are evaluated in this
 // fixed timezone, Pakistan Standard Time — no daylight saving to worry
