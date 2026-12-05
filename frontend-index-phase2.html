@@ -1,0 +1,1216 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" id="htmlRoot">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bullion Desk — Multi-Asset Strategy Terminal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600&family=Noto+Nastaliq+Urdu:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --obsidian: #0c0e11;
+      --panel: #15181d;
+      --panel-raised: #1b1f26;
+      --hairline: #262b33;
+      --gold: #c9a35f;
+      --gold-bright: #e8c37f;
+      --ink: #eceae4;
+      --ink-dim: #8b8e96;
+      --buy: #39c07a;
+      --buy-soft: rgba(57, 192, 122, 0.12);
+      --sell: #e2574f;
+      --sell-soft: rgba(226, 87, 79, 0.12);
+      --warn: #d99a3f;
+      --warn-soft: rgba(217, 154, 63, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--obsidian);
+      color: var(--ink);
+      font-family: "Inter", system-ui, sans-serif;
+      min-height: 100vh;
+      padding-bottom: 48px;
+    }
+
+    html[dir="rtl"] body { font-family: "Noto Nastaliq Urdu", "Inter", system-ui, sans-serif; }
+
+    .mono { font-family: "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums; }
+    html[dir="rtl"] .mono { font-family: "IBM Plex Mono", monospace; direction: ltr; display: inline-block; }
+
+    .topbar {
+      background: var(--panel);
+      border-bottom: 1px solid var(--hairline);
+      padding: 12px 16px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      position: sticky; top: 0; z-index: 30; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-mark { width: 9px; height: 9px; border-radius: 2px; background: var(--gold); transform: rotate(45deg); flex-shrink: 0; }
+    .brand-name { font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 1rem; }
+    .brand-sub { font-size: 0.7rem; color: var(--ink-dim); margin-top: -2px; }
+    .auth-box { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .user-chip {
+      font-size: 0.74rem; color: var(--ink-dim); background: var(--panel-raised);
+      padding: 6px 10px; border-radius: 7px; border: 1px solid var(--hairline);
+      max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+
+    .ticker-wrap {
+      background: #0a0c0f; border-bottom: 1px solid var(--hairline);
+      overflow-x: auto; white-space: nowrap; padding: 8px 0; scrollbar-width: none;
+    }
+    .ticker-wrap::-webkit-scrollbar { display: none; }
+    .ticker-item { display: inline-flex; align-items: baseline; gap: 6px; padding: 0 14px; border-right: 1px solid var(--hairline); }
+    html[dir="rtl"] .ticker-item { border-right: none; border-left: 1px solid var(--hairline); }
+    .ticker-item:first-child { padding-left: 16px; }
+    .ticker-sym { font-size: 0.72rem; color: var(--ink-dim); }
+    .ticker-price { font-size: 0.8rem; font-weight: 600; }
+
+    .container { max-width: 640px; margin: 0 auto; padding: 16px 14px 0; }
+
+    .panel { background: var(--panel); border: 1px solid var(--hairline); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+    .panel-accent { border-left: 3px solid var(--gold); }
+    html[dir="rtl"] .panel-accent { border-left: none; border-right: 3px solid var(--gold); }
+    .panel-title { font-family: "Space Grotesk", sans-serif; font-size: 0.92rem; font-weight: 700; display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; }
+    .panel-title small { font-size: 0.7rem; color: var(--ink-dim); font-weight: 500; }
+
+    .balance-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+    .balance-figure { font-size: 1.8rem; font-weight: 600; }
+    .balance-unit { font-size: 0.82rem; color: var(--ink-dim); margin-inline-start: 4px; }
+    .quota-text { font-size: 0.76rem; color: var(--ink-dim); margin-top: 6px; }
+    .pending-pill { display: inline-block; margin-top: 6px; font-size: 0.72rem; padding: 3px 9px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); }
+
+    .btn { border: none; border-radius: 8px; padding: 10px 15px; font-weight: 600; font-size: 0.84rem; cursor: pointer; font-family: inherit; transition: filter .12s, opacity .12s; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn-gold { background: var(--gold); color: #1a1406; }
+    .btn-outline { background: transparent; color: var(--ink); border: 1px solid var(--hairline); }
+    .btn-outline:hover:not(:disabled) { border-color: var(--gold); }
+    .btn-buy { background: var(--buy); color: #04140b; }
+    .btn-sell { background: var(--sell); color: #fff; }
+    .btn-ghost { background: transparent; color: var(--ink-dim); border: 1px solid var(--hairline); padding: 7px 11px; font-size: 0.78rem; }
+    .btn-sm { padding: 6px 10px; font-size: 0.74rem; }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    .field label { font-size: 0.76rem; color: var(--ink-dim); }
+    select, input[type="number"], input[type="time"] {
+      background: var(--panel-raised); color: var(--ink); border: 1px solid var(--hairline); border-radius: 8px;
+      padding: 10px 11px; font-size: 0.9rem; font-family: inherit; outline: none; width: 100%;
+    }
+    select:focus, input:focus { border-color: var(--gold); }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .form-grid .field.span-2 { grid-column: 1 / -1; }
+
+    .side-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .side-btn { padding: 10px; border-radius: 8px; font-weight: 700; font-size: 0.82rem; border: 1px solid var(--hairline); background: var(--panel-raised); color: var(--ink-dim); cursor: pointer; font-family: inherit; }
+    .side-btn.on-buy { background: var(--buy-soft); border-color: var(--buy); color: var(--buy); }
+    .side-btn.on-sell { background: var(--sell-soft); border-color: var(--sell); color: var(--sell); }
+
+    .day-grid { display: flex; gap: 5px; flex-wrap: wrap; }
+    .day-chip { padding: 7px 0; width: 38px; text-align: center; border-radius: 7px; border: 1px solid var(--hairline); background: var(--panel-raised); color: var(--ink-dim); font-size: 0.72rem; cursor: pointer; }
+    .day-chip.on { background: var(--gold); color: #1a1406; border-color: var(--gold); }
+    .schedule-times { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    .schedule-hint { font-size: 0.7rem; color: var(--ink-dim); margin-top: 6px; }
+
+    .toggle-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .toggle-row label { font-size: 0.82rem; }
+    .switch { position: relative; width: 40px; height: 22px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; inset: 0; background: var(--panel-raised); border: 1px solid var(--hairline); border-radius: 22px; cursor: pointer; transition: .15s; }
+    .slider::before { content: ""; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px; background: var(--ink-dim); border-radius: 50%; transition: .15s; }
+    input:checked + .slider { background: var(--buy-soft); border-color: var(--buy); }
+    input:checked + .slider::before { transform: translateX(18px); background: var(--buy); }
+    html[dir="rtl"] input:checked + .slider::before { transform: translateX(-18px); }
+
+    .row-list .row { display: flex; justify-content: space-between; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--hairline); gap: 10px; }
+    .row-list .row:last-child { border-bottom: none; }
+    .row-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .row-title { font-weight: 600; font-size: 0.9rem; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .row-sub { font-size: 0.74rem; color: var(--ink-dim); }
+    .row-actions { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+
+    .strategy-group { margin-bottom: 10px; }
+    .strategy-group-head { font-size: 0.78rem; color: var(--ink-dim); padding: 6px 0 2px; border-bottom: 1px dashed var(--hairline); margin-bottom: 4px; }
+
+    .tag { font-size: 0.66rem; font-weight: 700; padding: 2px 7px; border-radius: 5px; }
+    .tag-buy { background: var(--buy-soft); color: var(--buy); }
+    .tag-sell { background: var(--sell-soft); color: var(--sell); }
+    .tag-warn { background: var(--warn-soft); color: var(--warn); }
+
+    .empty-note { color: var(--ink-dim); font-size: 0.84rem; padding: 6px 0; }
+    .collapsible-header { cursor: pointer; user-select: none; }
+    .hidden { display: none !important; }
+
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(5,6,8,0.78); display: flex; justify-content: center; align-items: center; padding: 16px; z-index: 50; overflow-y: auto; }
+    .modal-box { background: var(--panel-raised); border: 1px solid var(--hairline); border-radius: 14px; max-width: 440px; width: 100%; padding: 20px; display: flex; flex-direction: column; gap: 13px; margin: auto; max-height: 86vh; overflow-y: auto; }
+    .modal-title { font-family: "Space Grotesk", sans-serif; font-size: 1rem; font-weight: 700; }
+    html[dir="rtl"] .modal-title { font-family: "Noto Nastaliq Urdu", sans-serif; }
+    .modal-text { font-size: 0.85rem; color: var(--ink-dim); line-height: 1.55; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+    html[dir="rtl"] .modal-actions { justify-content: flex-start; }
+
+    .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #20242b; color: var(--ink); border: 1px solid var(--hairline); padding: 10px 18px; border-radius: 9px; font-size: 0.84rem; z-index: 60; max-width: 90vw; text-align: center; }
+
+    .lang-btn { background: var(--panel-raised); color: var(--ink-dim); border: 1px solid var(--hairline); border-radius: 7px; padding: 6px 10px; font-size: 0.72rem; cursor: pointer; font-family: inherit; }
+    .footer-links { display: flex; justify-content: center; gap: 16px; margin-top: 10px; font-size: 0.76rem; }
+    .footer-links a { color: var(--ink-dim); text-decoration: underline; cursor: pointer; }
+
+    .admin-badge { background: var(--gold); color: #1a1406; font-size: 0.68rem; font-weight: 700; padding: 2px 7px; border-radius: 5px; }
+    .legal-text { font-size: 0.82rem; line-height: 1.7; color: var(--ink-dim); white-space: pre-line; }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark"></span>
+      <div>
+        <div class="brand-name" id="brandName">Bullion Desk</div>
+        <div class="brand-sub" id="brandSub">Multi-asset strategy terminal</div>
+      </div>
+    </div>
+    <div class="auth-box">
+      <button class="lang-btn" id="langToggleBtn">اردو</button>
+      <span id="userLabel" class="user-chip">Not signed in</span>
+      <button id="loginBtn" class="btn btn-gold">Sign in with Google</button>
+      <button id="logoutBtn" class="btn btn-outline hidden">Sign out</button>
+    </div>
+  </header>
+
+  <div class="ticker-wrap" id="tickerStrip"></div>
+
+  <main class="container">
+
+    <!-- Admin panel (only shown to the admin account) -->
+    <section id="adminPanel" class="panel panel-accent hidden">
+      <div class="panel-title">
+        <span><span class="admin-badge">ADMIN</span> <span id="adminPanelTitle">Pending balance requests</span></span>
+      </div>
+      <div id="adminRequestsList" class="row-list">
+        <div class="empty-note" id="adminEmptyNote">No pending requests.</div>
+      </div>
+    </section>
+
+    <!-- Account summary -->
+    <section class="panel panel-accent">
+      <div class="panel-title"><span id="accountTitle">Account</span></div>
+      <div class="balance-row">
+        <div>
+          <span id="balanceDisplay" class="balance-figure mono">0.00</span>
+          <span class="balance-unit" id="balanceUnit">USDT demo balance</span>
+          <div id="balanceQuotaText" class="quota-text">—</div>
+        </div>
+        <button id="openBalanceModalBtn" class="btn btn-outline" disabled>Request balance</button>
+      </div>
+    </section>
+
+    <!-- Strategy builder -->
+    <section class="panel">
+      <div class="panel-title">
+        <span id="builderTitle">New strategy</span>
+        <small id="assetCountNote">13 supported assets</small>
+      </div>
+
+      <div class="field">
+        <label id="labelAsset">Asset</label>
+        <select id="symbolSelect">
+          <option value="XAU">XAU — Gold</option>
+          <option value="BTCUSDT" selected>BTCUSDT — Bitcoin</option>
+          <option value="ETHUSDT">ETHUSDT — Ethereum</option>
+          <option value="SOLUSDT">SOLUSDT — Solana</option>
+          <option value="BNBUSDT">BNBUSDT — BNB</option>
+          <option value="XRPUSDT">XRPUSDT — XRP</option>
+          <option value="AVAXUSDT">AVAXUSDT — Avalanche</option>
+          <option value="LINKUSDT">LINKUSDT — Chainlink</option>
+          <option value="DOTUSDT">DOTUSDT — Polkadot</option>
+          <option value="LTCUSDT">LTCUSDT — Litecoin</option>
+          <option value="ALTUSDT">ALTUSDT — AltLayer</option>
+          <option value="AAVEUSDT">AAVEUSDT — Aave</option>
+          <option value="BCHUSDT">BCHUSDT — Bitcoin Cash</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label id="labelDirection">Direction</label>
+        <div class="side-toggle">
+          <button type="button" id="buySideBtn" class="side-btn on-buy">BUY / LONG</button>
+          <button type="button" id="sellSideBtn" class="side-btn">SELL / SHORT</button>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label id="labelTradeSize">Trade size (USDT)</label>
+          <input type="number" id="tradeSizeInput" value="100" min="10" step="10" />
+        </div>
+        <div class="field">
+          <label id="labelMaxOpen">Max open trades</label>
+          <input type="number" id="maxOpenInput" value="1" min="1" max="10" step="1" />
+        </div>
+        <div class="field">
+          <label id="labelTp">Take profit (%)</label>
+          <input type="number" id="tpInput" value="0.5" min="0.1" step="0.1" />
+        </div>
+        <div class="field">
+          <label id="labelSl">Stop loss (%)</label>
+          <input type="number" id="slInput" value="0.5" min="0.1" step="0.1" />
+        </div>
+      </div>
+
+      <div class="toggle-row">
+        <label id="labelScheduleToggle">Restrict to a schedule (optional)</label>
+        <label class="switch"><input type="checkbox" id="scheduleToggle" /><span class="slider"></span></label>
+      </div>
+      <div id="scheduleFields" class="hidden">
+        <div class="field">
+          <label id="labelDays">Active days (Pakistan time)</label>
+          <div class="day-grid" id="dayGrid"></div>
+        </div>
+        <div class="schedule-times">
+          <div class="field">
+            <label id="labelStartTime">Start time</label>
+            <input type="time" id="scheduleStart" value="09:00" />
+          </div>
+          <div class="field">
+            <label id="labelEndTime">End time</label>
+            <input type="time" id="scheduleEnd" value="17:00" />
+          </div>
+        </div>
+        <div class="schedule-hint" id="scheduleHint">Existing open trades still close on TP/SL outside this window — only new trades are paused.</div>
+      </div>
+
+      <div class="btn-row" style="margin-top: 4px;">
+        <button id="addStrategyBtn" class="btn btn-gold" disabled style="flex:1;">Save strategy</button>
+        <button id="cancelEditBtn" class="btn btn-outline hidden">Cancel edit</button>
+      </div>
+    </section>
+
+    <!-- Strategies list -->
+    <section class="panel">
+      <div class="panel-title">
+        <span id="strategiesTitle">Your strategies</span>
+        <small id="activeCountDisplay">0 / 2 active</small>
+      </div>
+      <div id="strategiesList" class="row-list">
+        <div class="empty-note" id="strategiesEmptyNote">Sign in to load your strategies.</div>
+      </div>
+    </section>
+
+    <!-- Open positions, grouped by strategy -->
+    <section class="panel">
+      <div class="panel-title collapsible-header" data-target="openTradesBody">
+        <span id="openPositionsTitle">Open positions</span>
+        <small id="showHideLabel1">show / hide ▾</small>
+      </div>
+      <div id="openTradesBody">
+        <div id="openTradesList"><div class="empty-note" id="openEmptyNote">No open positions.</div></div>
+      </div>
+    </section>
+
+    <!-- Closed trades -->
+    <section class="panel">
+      <div class="panel-title collapsible-header" data-target="closedTradesBody">
+        <span id="historyTitle">Trade history (last 100)</span>
+        <small id="showHideLabel2">show / hide ▾</small>
+      </div>
+      <div id="closedTradesBody" class="hidden">
+        <div id="closedTradesList" class="row-list"><div class="empty-note" id="closedEmptyNote">No closed trades yet.</div></div>
+      </div>
+    </section>
+
+    <div class="footer-links">
+      <a id="aboutLink">About</a>
+      <a id="privacyLink">Privacy Policy</a>
+    </div>
+
+  </main>
+
+  <!-- Balance request modal -->
+  <div id="balanceModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="modal-title" id="balanceModalTitle">Request demo balance</div>
+      <div id="balanceModalWarning" class="modal-text"></div>
+      <div class="field">
+        <label id="labelAmount">Amount (100 – 50,000 USDT)</label>
+        <input type="number" id="newBalanceInput" min="100" max="50000" value="10000" step="100" />
+      </div>
+      <div class="modal-actions">
+        <button id="cancelBalanceBtn" class="btn btn-outline">Cancel</button>
+        <button id="confirmBalanceBtn" class="btn btn-gold">Submit request</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete confirmation modal -->
+  <div id="deleteModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="modal-title" id="deleteModalTitle">Delete this strategy?</div>
+      <div class="modal-text" id="deleteModalText">This can't be undone. Its settings will be permanently removed.</div>
+      <div class="modal-actions">
+        <button id="cancelDeleteBtn" class="btn btn-outline">Keep it</button>
+        <button id="confirmDeleteBtn" class="btn btn-sell">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- About modal -->
+  <div id="aboutModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="modal-title" id="aboutModalTitle">About</div>
+      <div class="legal-text" id="aboutModalBody"></div>
+      <div class="modal-actions"><button class="btn btn-outline" id="closeAboutBtn">Close</button></div>
+    </div>
+  </div>
+
+  <!-- Privacy modal -->
+  <div id="privacyModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="modal-title" id="privacyModalTitle">Privacy Policy</div>
+      <div class="legal-text" id="privacyModalBody"></div>
+      <div class="modal-actions"><button class="btn btn-outline" id="closePrivacyBtn">Close</button></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore, doc, setDoc, updateDoc, deleteDoc,
+      collection, collectionGroup, onSnapshot, query, where, orderBy, limit
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDw17nC0sLUloJTK3YyZfQ1Vr2LDUR36YI",
+      authDomain: "gill-projects-fbd43.firebaseapp.com",
+      projectId: "gill-projects-fbd43",
+      storageBucket: "gill-projects-fbd43.firebasestorage.app",
+      messagingSenderId: "419380121112",
+      appId: "1:419380121112:web:96e84ac8996804e8cabd6d"
+    };
+
+    // Keep these in sync with config/tokens.js on the backend.
+    const MAX_ACTIVE_STRATEGIES = 2;
+    const MAX_BALANCE_SET_COUNT = 2;
+    const MIN_BALANCE = 100;
+    const MAX_BALANCE = 50000;
+
+    const TICKER_ASSETS = [
+      { label: "XAU", binanceSymbol: "PAXGUSDT" },
+      { label: "BTCUSDT", binanceSymbol: "BTCUSDT" },
+      { label: "ETHUSDT", binanceSymbol: "ETHUSDT" },
+      { label: "SOLUSDT", binanceSymbol: "SOLUSDT" },
+      { label: "BNBUSDT", binanceSymbol: "BNBUSDT" },
+      { label: "XRPUSDT", binanceSymbol: "XRPUSDT" },
+      { label: "AVAXUSDT", binanceSymbol: "AVAXUSDT" },
+      { label: "LINKUSDT", binanceSymbol: "LINKUSDT" },
+      { label: "DOTUSDT", binanceSymbol: "DOTUSDT" },
+      { label: "LTCUSDT", binanceSymbol: "LTCUSDT" },
+      { label: "ALTUSDT", binanceSymbol: "ALTUSDT" },
+      { label: "AAVEUSDT", binanceSymbol: "AAVEUSDT" },
+      { label: "BCHUSDT", binanceSymbol: "BCHUSDT" }
+    ];
+
+    const DAY_NAMES = {
+      en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+      ur: ["اتوار", "پیر", "منگل", "بدھ", "جمعرات", "جمعہ", "ہفتہ"]
+    };
+
+    // ---------- i18n ----------
+    const STRINGS = {
+      en: {
+        brandSub: "Multi-asset strategy terminal",
+        notSignedIn: "Not signed in",
+        signIn: "Sign in with Google",
+        signOut: "Sign out",
+        account: "Account",
+        balanceUnit: "USDT demo balance",
+        requestBalance: "Request balance",
+        resetBalance: "Reset balance (last chance)",
+        limitReached: "Limit reached",
+        quotaRemaining: (n) => `${n} of ${MAX_BALANCE_SET_COUNT} balance requests remaining`,
+        quotaUsedUp: "Automatic requests used up — pending admin approval, or wait for a decision.",
+        settingUp: "Setting up your account — this can take a few minutes on first sign-in.",
+        newStrategy: "New strategy",
+        editStrategy: "Edit strategy",
+        assetCount: "13 supported assets",
+        asset: "Asset",
+        direction: "Direction",
+        buy: "BUY / LONG",
+        sell: "SELL / SHORT",
+        tradeSize: "Trade size (USDT)",
+        maxOpen: "Max open trades",
+        tp: "Take profit (%)",
+        sl: "Stop loss (%)",
+        scheduleToggle: "Restrict to a schedule (optional)",
+        days: "Active days (Pakistan time)",
+        startTime: "Start time",
+        endTime: "End time",
+        scheduleHint: "Existing open trades still close on TP/SL outside this window — only new trades are paused.",
+        save: "Save strategy",
+        update: "Update strategy",
+        cancelEdit: "Cancel edit",
+        yourStrategies: "Your strategies",
+        activeCount: (a) => `${a} / ${MAX_ACTIVE_STRATEGIES} active`,
+        signInStrategies: "Sign in to load your strategies.",
+        signInOpen: "Sign in to view open positions.",
+        signInHistory: "Sign in to view trade history.",
+        noStrategies: "No strategies yet — build one above.",
+        openPositions: "Open positions",
+        showHide: "show / hide ▾",
+        noOpen: "No open positions.",
+        history: "Trade history (last 100)",
+        noClosed: "No closed trades yet.",
+        about: "About",
+        privacy: "Privacy Policy",
+        close: "Close",
+        edit: "Edit",
+        delete: "Delete",
+        on: "ON",
+        off: "OFF",
+        requestBalanceTitle: "Request demo balance",
+        amount: "Amount (100 – 50,000 USDT)",
+        cancel: "Cancel",
+        submitRequest: "Submit request",
+        firstRequestNote: `You get <strong>${MAX_BALANCE_SET_COUNT} balance requests</strong> total on this account. The bot reviews each request within a few minutes.`,
+        lastChanceNote: "<strong>Last chance:</strong> this is your final automatic request. After this, any further change needs admin approval.",
+        deleteTitle: "Delete this strategy?",
+        deleteText: "This can't be undone. Its settings will be permanently removed.",
+        deleteBlockedText: "This strategy still has an open trade — it must close (TP/SL) before you can delete it.",
+        keepIt: "Keep it",
+        adminPanelTitle: "Pending balance requests",
+        noPending: "No pending requests.",
+        approve: "Approve",
+        reject: "Reject",
+        toastSignInFailed: (m) => `Sign-in failed: ${m}`,
+        toastReqSubmitted: "Request submitted — the bot checks it within a few minutes.",
+        toastAmountRange: `Enter an amount between ${MIN_BALANCE} and ${MAX_BALANCE} USDT.`,
+        toastQuotaDone: "You've used all automatic balance requests. An admin will review your next request.",
+        toastStratSaved: "Strategy saved and active.",
+        toastStratSavedOff: (n) => `Strategy saved, but left OFF — ${n} active strategies already running.`,
+        toastStratUpdated: "Strategy updated.",
+        toastInvalidForm: "Enter a valid trade size, TP, and SL.",
+        toastTurnOffFirst: (n) => `Only ${n} strategies can be active at once. Turn one off first.`,
+        toastDeleted: "Strategy deleted.",
+        toastDeleteBlocked: "Can't delete — this strategy has an open trade.",
+        toastBalanceApproved: (n) => `Balance set to ${n} USDT.`,
+        toastBalanceRejected: (r) => `Balance request declined: ${r}`,
+        toastBalancePending: "Your balance request needs admin approval — you'll be notified once decided.",
+        toastAdminApproved: "Approved and applied.",
+        toastAdminRejected: "Rejected.",
+        aboutBody:
+`Bullion Desk is a multi-asset paper-trading strategy terminal. It is a demo/educational tool only — all balances and trades are simulated. No real money, deposits, or withdrawals are ever involved.
+
+Live prices for crypto assets and gold (via PAX Gold, a token backed 1-for-1 by real gold) are read from Binance's public market data. Your strategies run automatically on a schedule in the background.
+
+Sign-in uses Google Authentication through Firebase. Your demo balance, strategies, and trade history are private to your account.`,
+        privacyBody:
+`We store only what's needed to run your demo strategies: your email (from Google Sign-In), your demo balance, your strategy settings, and your simulated trade history.
+
+We do not sell or share your data with third parties. Live market prices are fetched from Binance's public endpoints and are not personal data.
+
+An admin account can view account data strictly to review balance requests that need manual approval. You may ask to have your account's data removed at any time.`
+      },
+      ur: {
+        brandSub: "ملٹی ایسٹ اسٹریٹیجی ٹرمینل",
+        notSignedIn: "لاگ ان نہیں ہیں",
+        signIn: "گوگل کے ساتھ سائن ان کریں",
+        signOut: "سائن آؤٹ",
+        account: "اکاؤنٹ",
+        balanceUnit: "USDT ڈیمو بیلنس",
+        requestBalance: "بیلنس کی درخواست کریں",
+        resetBalance: "بیلنس ری سیٹ کریں (آخری موقع)",
+        limitReached: "حد مکمل ہو گئی",
+        quotaRemaining: (n) => `${n} میں سے ${MAX_BALANCE_SET_COUNT} بیلنس درخواستیں باقی ہیں`,
+        quotaUsedUp: "خودکار درخواستیں ختم ہو چکیں — ایڈمن کی منظوری کا انتظار ہے۔",
+        settingUp: "آپ کا اکاؤنٹ تیار کیا جا رہا ہے — پہلی بار سائن ان پر چند منٹ لگ سکتے ہیں۔",
+        newStrategy: "نئی حکمت عملی",
+        editStrategy: "حکمت عملی میں ترمیم",
+        assetCount: "13 معاون اثاثے",
+        asset: "اثاثہ",
+        direction: "سمت",
+        buy: "خریداری / لانگ",
+        sell: "فروخت / شارٹ",
+        tradeSize: "ٹریڈ سائز (USDT)",
+        maxOpen: "زیادہ سے زیادہ اوپن ٹریڈز",
+        tp: "ٹیک پرافٹ (%)",
+        sl: "اسٹاپ لاس (%)",
+        scheduleToggle: "شیڈول تک محدود کریں (اختیاری)",
+        days: "فعال دن (پاکستان وقت)",
+        startTime: "شروع کا وقت",
+        endTime: "اختتامی وقت",
+        scheduleHint: "موجودہ اوپن ٹریڈز اس وقت کے علاوہ بھی TP/SL پر بند ہوں گی — صرف نئی ٹریڈز روکی جائیں گی۔",
+        save: "حکمت عملی محفوظ کریں",
+        update: "حکمت عملی اپ ڈیٹ کریں",
+        cancelEdit: "ترمیم منسوخ کریں",
+        yourStrategies: "آپ کی حکمت عملیاں",
+        activeCount: (a) => `${a} / ${MAX_ACTIVE_STRATEGIES} فعال`,
+        signInStrategies: "اپنی حکمت عملیاں دیکھنے کے لیے سائن ان کریں۔",
+        signInOpen: "اوپن پوزیشنز دیکھنے کے لیے سائن ان کریں۔",
+        signInHistory: "ٹریڈ ہسٹری دیکھنے کے لیے سائن ان کریں۔",
+        noStrategies: "ابھی کوئی حکمت عملی نہیں — اوپر ایک بنائیں۔",
+        openPositions: "اوپن پوزیشنز",
+        showHide: "دکھائیں / چھپائیں ▾",
+        noOpen: "کوئی اوپن پوزیشن نہیں۔",
+        history: "ٹریڈ ہسٹری (آخری 100)",
+        noClosed: "ابھی کوئی بند ٹریڈ نہیں۔",
+        about: "تعارف",
+        privacy: "پرائیویسی پالیسی",
+        close: "بند کریں",
+        edit: "ترمیم",
+        delete: "حذف کریں",
+        on: "آن",
+        off: "آف",
+        requestBalanceTitle: "ڈیمو بیلنس کی درخواست",
+        amount: "رقم (100 – 50,000 USDT)",
+        cancel: "منسوخ کریں",
+        submitRequest: "درخواست جمع کرائیں",
+        firstRequestNote: `اس اکاؤنٹ پر آپ کو کل <strong>${MAX_BALANCE_SET_COUNT} بیلنس درخواستیں</strong> ملتی ہیں۔ بوٹ چند منٹوں میں ہر درخواست کا جائزہ لیتا ہے۔`,
+        lastChanceNote: "<strong>آخری موقع:</strong> یہ آپ کی آخری خودکار درخواست ہے۔ اس کے بعد ہر تبدیلی کے لیے ایڈمن کی منظوری درکار ہوگی۔",
+        deleteTitle: "یہ حکمت عملی حذف کریں؟",
+        deleteText: "یہ واپس نہیں ہو سکتا۔ اس کی سیٹنگز مستقل طور پر حذف ہو جائیں گی۔",
+        deleteBlockedText: "اس حکمت عملی کی ایک ٹریڈ ابھی اوپن ہے — حذف کرنے سے پہلے اسے بند ہونا (TP/SL) ضروری ہے۔",
+        keepIt: "رہنے دیں",
+        adminPanelTitle: "زیر التواء بیلنس درخواستیں",
+        noPending: "کوئی زیر التواء درخواست نہیں۔",
+        approve: "منظور کریں",
+        reject: "مسترد کریں",
+        toastSignInFailed: (m) => `سائن ان ناکام: ${m}`,
+        toastReqSubmitted: "درخواست جمع ہو گئی — بوٹ چند منٹوں میں اس کا جائزہ لے گا۔",
+        toastAmountRange: `${MIN_BALANCE} اور ${MAX_BALANCE} USDT کے درمیان رقم درج کریں۔`,
+        toastQuotaDone: "آپ کی تمام خودکار درخواستیں استعمال ہو چکیں۔ اگلی درخواست ایڈمن دیکھے گا۔",
+        toastStratSaved: "حکمت عملی محفوظ اور فعال ہو گئی۔",
+        toastStratSavedOff: (n) => `حکمت عملی محفوظ ہو گئی، مگر آف رکھی گئی — ${n} فعال حکمت عملیاں پہلے سے چل رہی ہیں۔`,
+        toastStratUpdated: "حکمت عملی اپ ڈیٹ ہو گئی۔",
+        toastInvalidForm: "درست ٹریڈ سائز، TP، اور SL درج کریں۔",
+        toastTurnOffFirst: (n) => `ایک وقت میں صرف ${n} حکمت عملیاں فعال ہو سکتی ہیں۔ پہلے ایک کو بند کریں۔`,
+        toastDeleted: "حکمت عملی حذف ہو گئی۔",
+        toastDeleteBlocked: "حذف نہیں ہو سکتی — اس حکمت عملی کی ایک ٹریڈ اوپن ہے۔",
+        toastBalanceApproved: (n) => `بیلنس ${n} USDT مقرر کر دیا گیا۔`,
+        toastBalanceRejected: (r) => `بیلنس کی درخواست مسترد: ${r}`,
+        toastBalancePending: "آپ کی بیلنس درخواست کو ایڈمن کی منظوری درکار ہے — فیصلہ ہوتے ہی آپ کو بتا دیا جائے گا۔",
+        toastAdminApproved: "منظور اور لاگو کر دیا گیا۔",
+        toastAdminRejected: "مسترد کر دیا گیا۔",
+        aboutBody:
+`بلین ڈیسک ایک ملٹی ایسٹ پیپر ٹریڈنگ اسٹریٹیجی ٹرمینل ہے۔ یہ صرف ایک تعلیمی/ڈیمو ٹول ہے — تمام بیلنس اور ٹریڈز سمولیٹڈ ہیں۔ اس میں کبھی بھی اصل رقم، ڈپازٹ، یا نکاسی شامل نہیں ہوتی۔
+
+کرپٹو اثاثوں اور گولڈ (PAX Gold کے ذریعے، جو اصل گولڈ سے 1-بہ-1 منسلک ٹوکن ہے) کی لائیو قیمتیں Binance کے پبلک ڈیٹا سے لی جاتی ہیں۔ آپ کی حکمت عملیاں پس منظر میں خودکار شیڈول پر چلتی ہیں۔
+
+سائن ان Firebase کے ذریعے گوگل اتھنٹیکیشن استعمال کرتا ہے۔ آپ کا ڈیمو بیلنس، حکمت عملیاں، اور ٹریڈ ہسٹری صرف آپ کے اکاؤنٹ تک محدود ہیں۔`,
+        privacyBody:
+`ہم صرف وہی ڈیٹا محفوظ کرتے ہیں جو آپ کی ڈیمو حکمت عملیاں چلانے کے لیے ضروری ہے: آپ کا ای میل (گوگل سائن اِن سے)، آپ کا ڈیمو بیلنس، آپ کی حکمت عملی کی سیٹنگز، اور آپ کی سمولیٹڈ ٹریڈ ہسٹری۔
+
+ہم آپ کا ڈیٹا کسی تیسرے فریق کو فروخت یا شیئر نہیں کرتے۔ لائیو مارکیٹ قیمتیں Binance کے پبلک اینڈ پوائنٹس سے لی جاتی ہیں اور یہ ذاتی ڈیٹا نہیں ہیں۔
+
+ایڈمن اکاؤنٹ صرف ان بیلنس درخواستوں کا جائزہ لینے کے لیے اکاؤنٹ ڈیٹا دیکھ سکتا ہے جنہیں دستی منظوری درکار ہو۔ آپ کسی بھی وقت اپنے اکاؤنٹ کا ڈیٹا حذف کرنے کی درخواست کر سکتے ہیں۔`
+      }
+    };
+
+    let lang = localStorage.getItem("bd_lang") || "en";
+
+    function t(key, ...args) {
+      const entry = STRINGS[lang][key];
+      return typeof entry === "function" ? entry(...args) : entry;
+    }
+
+    function applyStaticText() {
+      document.getElementById("htmlRoot").lang = lang;
+      document.getElementById("htmlRoot").dir = lang === "ur" ? "rtl" : "ltr";
+      document.getElementById("langToggleBtn").textContent = lang === "ur" ? "English" : "اردو";
+      document.getElementById("brandSub").textContent = t("brandSub");
+      document.getElementById("accountTitle").textContent = t("account");
+      document.getElementById("balanceUnit").textContent = t("balanceUnit");
+      document.getElementById("builderTitle").textContent = currentEditId ? t("editStrategy") : t("newStrategy");
+      document.getElementById("assetCountNote").textContent = t("assetCount");
+      document.getElementById("labelAsset").textContent = t("asset");
+      document.getElementById("labelDirection").textContent = t("direction");
+      document.getElementById("buySideBtn").textContent = t("buy");
+      document.getElementById("sellSideBtn").textContent = t("sell");
+      document.getElementById("labelTradeSize").textContent = t("tradeSize");
+      document.getElementById("labelMaxOpen").textContent = t("maxOpen");
+      document.getElementById("labelTp").textContent = t("tp");
+      document.getElementById("labelSl").textContent = t("sl");
+      document.getElementById("labelScheduleToggle").textContent = t("scheduleToggle");
+      document.getElementById("labelDays").textContent = t("days");
+      document.getElementById("labelStartTime").textContent = t("startTime");
+      document.getElementById("labelEndTime").textContent = t("endTime");
+      document.getElementById("scheduleHint").textContent = t("scheduleHint");
+      document.getElementById("addStrategyBtn").textContent = currentEditId ? t("update") : t("save");
+      document.getElementById("cancelEditBtn").textContent = t("cancelEdit");
+      document.getElementById("strategiesTitle").textContent = t("yourStrategies");
+      document.getElementById("openPositionsTitle").textContent = t("openPositions");
+      document.getElementById("showHideLabel1").textContent = t("showHide");
+      document.getElementById("showHideLabel2").textContent = t("showHide");
+      document.getElementById("historyTitle").textContent = t("history");
+      document.getElementById("aboutLink").textContent = t("about");
+      document.getElementById("privacyLink").textContent = t("privacy");
+      document.getElementById("balanceModalTitle").textContent = t("requestBalanceTitle");
+      document.getElementById("labelAmount").textContent = t("amount");
+      document.getElementById("cancelBalanceBtn").textContent = t("cancel");
+      document.getElementById("confirmBalanceBtn").textContent = t("submitRequest");
+      document.getElementById("deleteModalTitle").textContent = t("deleteTitle");
+      document.getElementById("cancelDeleteBtn").textContent = t("keepIt");
+      document.getElementById("confirmDeleteBtn").textContent = t("delete");
+      document.getElementById("adminPanelTitle").textContent = t("adminPanelTitle");
+      document.getElementById("aboutModalTitle").textContent = t("about");
+      document.getElementById("privacyModalTitle").textContent = t("privacy");
+      document.getElementById("aboutModalBody").textContent = t("aboutBody");
+      document.getElementById("privacyModalBody").textContent = t("privacyBody");
+      document.getElementById("closeAboutBtn").textContent = t("close");
+      document.getElementById("closePrivacyBtn").textContent = t("close");
+      document.getElementById("loginBtn").textContent = t("signIn");
+      document.getElementById("logoutBtn").textContent = t("signOut");
+      if (!currentUser) {
+        document.getElementById("userLabel").textContent = t("notSignedIn");
+        document.getElementById("strategiesEmptyNote").textContent = t("signInStrategies");
+        document.getElementById("openEmptyNote").textContent = t("signInOpen");
+        document.getElementById("closedEmptyNote").textContent = t("signInHistory");
+      }
+      buildDayGrid();
+      renderAccount();
+      renderStrategies();
+      renderOpenTrades();
+      renderClosedTrades();
+      renderAdminPanel();
+    }
+
+    document.getElementById("langToggleBtn").addEventListener("click", () => {
+      lang = lang === "ur" ? "en" : "ur";
+      localStorage.setItem("bd_lang", lang);
+      applyStaticText();
+    });
+
+    document.getElementById("aboutLink").addEventListener("click", () => document.getElementById("aboutModal").classList.remove("hidden"));
+    document.getElementById("privacyLink").addEventListener("click", () => document.getElementById("privacyModal").classList.remove("hidden"));
+    document.getElementById("closeAboutBtn").addEventListener("click", () => document.getElementById("aboutModal").classList.add("hidden"));
+    document.getElementById("closePrivacyBtn").addEventListener("click", () => document.getElementById("privacyModal").classList.add("hidden"));
+
+    // ---------- Firebase ----------
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const provider = new GoogleAuthProvider();
+
+    let currentUser = null;
+    let isAdmin = false;
+    let selectedSide = "long";
+    let selectedDays = new Set();
+    let pendingDeleteId = null;
+    let currentEditId = null;
+    let lastSeenBalanceResultAt = 0;
+    let unsubscribers = [];
+
+    let accountData = { balance: 0, balanceSetCount: 0 };
+    let strategiesData = [];
+    let openTradesByStrategy = {};  // strategyId -> openTrades[]
+    let closedTradesData = [];
+    let adminRequestsData = [];     // [{ userId, requestedAmount, requestedAt }]
+
+    const loginBtn = document.getElementById("loginBtn");
+    const logoutBtn = document.getElementById("logoutBtn");
+    const userLabel = document.getElementById("userLabel");
+    const balanceDisplay = document.getElementById("balanceDisplay");
+    const balanceQuotaText = document.getElementById("balanceQuotaText");
+    const openBalanceModalBtn = document.getElementById("openBalanceModalBtn");
+    const activeCountDisplay = document.getElementById("activeCountDisplay");
+    const symbolSelect = document.getElementById("symbolSelect");
+    const buySideBtn = document.getElementById("buySideBtn");
+    const sellSideBtn = document.getElementById("sellSideBtn");
+    const tradeSizeInput = document.getElementById("tradeSizeInput");
+    const maxOpenInput = document.getElementById("maxOpenInput");
+    const tpInput = document.getElementById("tpInput");
+    const slInput = document.getElementById("slInput");
+    const scheduleToggle = document.getElementById("scheduleToggle");
+    const scheduleFields = document.getElementById("scheduleFields");
+    const dayGrid = document.getElementById("dayGrid");
+    const scheduleStart = document.getElementById("scheduleStart");
+    const scheduleEnd = document.getElementById("scheduleEnd");
+    const addStrategyBtn = document.getElementById("addStrategyBtn");
+    const cancelEditBtn = document.getElementById("cancelEditBtn");
+    const strategiesList = document.getElementById("strategiesList");
+    const openTradesList = document.getElementById("openTradesList");
+    const closedTradesList = document.getElementById("closedTradesList");
+    const tickerStrip = document.getElementById("tickerStrip");
+    const adminPanel = document.getElementById("adminPanel");
+    const adminRequestsList = document.getElementById("adminRequestsList");
+
+    const balanceModal = document.getElementById("balanceModal");
+    const balanceModalWarning = document.getElementById("balanceModalWarning");
+    const newBalanceInput = document.getElementById("newBalanceInput");
+    const cancelBalanceBtn = document.getElementById("cancelBalanceBtn");
+    const confirmBalanceBtn = document.getElementById("confirmBalanceBtn");
+
+    const deleteModal = document.getElementById("deleteModal");
+    const cancelDeleteBtn = document.getElementById("cancelDeleteBtn");
+    const confirmDeleteBtn = document.getElementById("confirmDeleteBtn");
+    const toastEl = document.getElementById("toast");
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.remove("hidden");
+      setTimeout(() => toastEl.classList.add("hidden"), 3600);
+    }
+
+    function fmt(n, digits = 2) {
+      const num = Number(n);
+      return Number.isFinite(num) ? num.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }) : "--";
+    }
+
+    function buildDayGrid() {
+      dayGrid.innerHTML = DAY_NAMES[lang]
+        .map((name, idx) => `<div class="day-chip ${selectedDays.has(idx) ? "on" : ""}" data-day="${idx}">${name}</div>`)
+        .join("");
+      dayGrid.querySelectorAll(".day-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          const d = Number(chip.getAttribute("data-day"));
+          if (selectedDays.has(d)) selectedDays.delete(d); else selectedDays.add(d);
+          buildDayGrid();
+        });
+      });
+    }
+
+    document.querySelectorAll(".collapsible-header").forEach((header) => {
+      header.addEventListener("click", () => {
+        document.getElementById(header.getAttribute("data-target")).classList.toggle("hidden");
+      });
+    });
+
+    scheduleToggle.addEventListener("change", () => {
+      scheduleFields.classList.toggle("hidden", !scheduleToggle.checked);
+    });
+
+    buySideBtn.addEventListener("click", () => {
+      selectedSide = "long";
+      buySideBtn.classList.add("on-buy");
+      sellSideBtn.classList.remove("on-sell");
+    });
+    sellSideBtn.addEventListener("click", () => {
+      selectedSide = "short";
+      sellSideBtn.classList.add("on-sell");
+      buySideBtn.classList.remove("on-buy");
+    });
+
+    function renderTicker(prices) {
+      tickerStrip.innerHTML = TICKER_ASSETS.map((asset) => {
+        const p = prices[asset.binanceSymbol];
+        return `<span class="ticker-item"><span class="ticker-sym">${asset.label}</span><span class="ticker-price mono">${p != null ? fmt(p, p < 10 ? 4 : 2) : "…"}</span></span>`;
+      }).join("");
+    }
+
+    async function refreshTicker() {
+      const prices = {};
+      await Promise.all(TICKER_ASSETS.map(async (asset) => {
+        try {
+          const res = await fetch(`https://data-api.binance.vision/api/v3/ticker/price?symbol=${asset.binanceSymbol}`);
+          const data = await res.json();
+          const price = Number(data.price);
+          if (Number.isFinite(price)) prices[asset.binanceSymbol] = price;
+        } catch {}
+      }));
+      renderTicker(prices);
+    }
+    refreshTicker();
+    setInterval(refreshTicker, 15000);
+
+    loginBtn.addEventListener("click", async () => {
+      try { await signInWithPopup(auth, provider); }
+      catch (err) { showToast(t("toastSignInFailed", err.message)); }
+    });
+    logoutBtn.addEventListener("click", async () => { await signOut(auth); });
+
+    function clearSubscriptions() {
+      unsubscribers.forEach((u) => u());
+      unsubscribers = [];
+    }
+
+    onAuthStateChanged(auth, async (user) => {
+      clearSubscriptions();
+      currentUser = user;
+      isAdmin = false;
+      adminPanel.classList.add("hidden");
+      resetForm();
+
+      if (!user) {
+        loginBtn.classList.remove("hidden");
+        logoutBtn.classList.add("hidden");
+        openBalanceModalBtn.disabled = true;
+        addStrategyBtn.disabled = true;
+        strategiesData = []; openTradesByStrategy = {}; closedTradesData = []; adminRequestsData = [];
+        accountData = { balance: 0, balanceSetCount: 0 };
+        applyStaticText();
+        return;
+      }
+
+      userLabel.textContent = user.email || user.displayName || "User";
+      loginBtn.classList.add("hidden");
+      logoutBtn.classList.remove("hidden");
+      addStrategyBtn.disabled = false;
+
+      const tokenResult = await user.getIdTokenResult(true);
+      isAdmin = tokenResult.claims.admin === true;
+      adminPanel.classList.toggle("hidden", !isAdmin);
+
+      const userRef = doc(db, "userBots", user.uid);
+
+      unsubscribers.push(onSnapshot(userRef, (snap) => {
+        if (!snap.exists()) {
+          balanceQuotaText.textContent = t("settingUp");
+          openBalanceModalBtn.disabled = true;
+          return;
+        }
+        accountData = snap.data() || {};
+        renderAccount();
+      }));
+
+      unsubscribers.push(onSnapshot(collection(db, "userBots", user.uid, "config"), (snap) => {
+        strategiesData = snap.docs.filter((d) => d.id !== "balanceRequest").map((d) => ({ id: d.id, ...d.data() }));
+        renderStrategies();
+      }));
+
+      unsubscribers.push(onSnapshot(collection(db, "userBots", user.uid, "state"), (snap) => {
+        openTradesByStrategy = {};
+        snap.docs.forEach((d) => {
+          if (d.id === "balanceRequest") {
+            handleBalanceResult(d.data());
+            return;
+          }
+          const trades = Array.isArray(d.data().openTrades) ? d.data().openTrades : (d.data().openTrade ? [d.data().openTrade] : []);
+          if (trades.length) openTradesByStrategy[d.id] = trades;
+        });
+        renderOpenTrades();
+      }));
+
+      unsubscribers.push(onSnapshot(
+        query(collection(db, "userBots", user.uid, "trades"), orderBy("closedAt", "desc"), limit(100)),
+        (snap) => { closedTradesData = snap.docs.map((d) => d.data()); renderClosedTrades(); }
+      ));
+
+      if (isAdmin) {
+        unsubscribers.push(onSnapshot(
+          query(collectionGroup(db, "state"), where("status", "==", "pending_admin")),
+          (snap) => {
+            adminRequestsData = snap.docs
+              .filter((d) => d.id === "balanceRequest")
+              .map((d) => ({ ref: d.ref, userId: d.ref.parent.parent.id, ...d.data() }));
+            renderAdminPanel();
+          }
+        ));
+      }
+    });
+
+    function handleBalanceResult(result) {
+      const processedAt = Number(result.processedAt) || 0;
+      if (processedAt <= lastSeenBalanceResultAt) return;
+      lastSeenBalanceResultAt = processedAt;
+
+      if (result.status === "approved") showToast(t("toastBalanceApproved", fmt(result.newBalance)));
+      else if (result.status === "rejected") showToast(t("toastBalanceRejected", result.reason || ""));
+      else if (result.status === "pending_admin") showToast(t("toastBalancePending"));
+    }
+
+    function renderAccount() {
+      const bal = Number(accountData.balance) || 0;
+      const usedCount = Number(accountData.balanceSetCount) || 0;
+      const remaining = Math.max(0, MAX_BALANCE_SET_COUNT - usedCount);
+
+      balanceDisplay.textContent = fmt(bal);
+
+      if (remaining > 0) {
+        balanceQuotaText.textContent = t("quotaRemaining", remaining);
+        openBalanceModalBtn.disabled = false;
+        openBalanceModalBtn.textContent = usedCount === 0 ? t("requestBalance") : t("resetBalance");
+      } else {
+        balanceQuotaText.textContent = t("quotaUsedUp");
+        openBalanceModalBtn.disabled = false;
+        openBalanceModalBtn.textContent = t("requestBalance");
+      }
+    }
+
+    function scheduleSummary(schedule) {
+      if (!schedule || !Array.isArray(schedule.days) || schedule.days.length === 0) return null;
+      const dayLabels = schedule.days.map((d) => DAY_NAMES[lang][d]).join(",");
+      const toHHMM = (mins) => `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
+      return `${dayLabels} ${toHHMM(schedule.startMinutes)}–${toHHMM(schedule.endMinutes)} PKT`;
+    }
+
+    function renderStrategies() {
+      const activeCount = strategiesData.filter((s) => s.enabled === true).length;
+      activeCountDisplay.textContent = t("activeCount", activeCount);
+
+      if (strategiesData.length === 0) {
+        strategiesList.innerHTML = `<div class="empty-note">${t("noStrategies")}</div>`;
+        return;
+      }
+
+      strategiesList.innerHTML = strategiesData.map((st) => {
+        const isBuy = st.side !== "short";
+        const schedText = scheduleSummary(st.schedule);
+        const openCount = (openTradesByStrategy[st.id] || []).length;
+        const hasOpen = openCount > 0;
+        return `
+          <div class="row">
+            <div class="row-main">
+              <div class="row-title">
+                ${st.symbol}
+                <span class="tag ${isBuy ? "tag-buy" : "tag-sell"}">${isBuy ? "LONG" : "SHORT"}</span>
+                ${hasOpen ? `<span class="tag tag-warn">${openCount} open</span>` : ""}
+              </div>
+              <div class="row-sub mono">Size ${st.tradeSize} · Max ${st.maxOpenTrades || 1} · TP ${st.tpPercent}% · SL ${st.slPercent}%</div>
+              ${schedText ? `<div class="row-sub">${schedText}</div>` : ""}
+            </div>
+            <div class="row-actions">
+              <button class="btn ${st.enabled ? "btn-buy" : "btn-ghost"} btn-sm" data-toggle-id="${st.id}">${st.enabled ? t("on") : t("off")}</button>
+              <button class="btn btn-outline btn-sm" data-edit-id="${st.id}">${t("edit")}</button>
+              <button class="btn-ghost" data-delete-id="${st.id}" data-has-open="${hasOpen}" style="border:none; cursor:pointer; color:var(--sell); font-size:1.05rem; background:none; padding:4px 6px;">✕</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      strategiesList.querySelectorAll("[data-toggle-id]").forEach((btn) => btn.addEventListener("click", () => toggleStrategy(btn.getAttribute("data-toggle-id"))));
+      strategiesList.querySelectorAll("[data-edit-id]").forEach((btn) => btn.addEventListener("click", () => startEdit(btn.getAttribute("data-edit-id"))));
+      strategiesList.querySelectorAll("[data-delete-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (btn.getAttribute("data-has-open") === "true") {
+            showToast(t("toastDeleteBlocked"));
+            return;
+          }
+          pendingDeleteId = btn.getAttribute("data-delete-id");
+          document.getElementById("deleteModalText").textContent = t("deleteText");
+          deleteModal.classList.remove("hidden");
+        });
+      });
+    }
+
+    function renderOpenTrades() {
+      const strategyIds = Object.keys(openTradesByStrategy);
+      if (strategyIds.length === 0) {
+        openTradesList.innerHTML = `<div class="empty-note">${t("noOpen")}</div>`;
+        return;
+      }
+      openTradesList.innerHTML = strategyIds.map((stratId) => {
+        const trades = openTradesByStrategy[stratId];
+        const rows = trades.map((tr) => {
+          const isBuy = tr.side !== "short";
+          return `
+            <div class="row">
+              <div class="row-main">
+                <div class="row-title">${tr.symbol} <span class="tag ${isBuy ? "tag-buy" : "tag-sell"}">${isBuy ? "LONG" : "SHORT"}</span></div>
+                <div class="row-sub mono">Entry ${fmt(tr.entryPrice, 4)} · TP ${fmt(tr.tpPrice, 4)} · SL ${fmt(tr.slPrice, 4)}</div>
+              </div>
+              <div class="mono" style="font-weight:600;">${tr.tradeSize} USDT</div>
+            </div>
+          `;
+        }).join("");
+        return `<div class="strategy-group"><div class="strategy-group-head">${stratId}</div>${rows}</div>`;
+      }).join("");
+    }
+
+    function renderClosedTrades() {
+      if (closedTradesData.length === 0) {
+        closedTradesList.innerHTML = `<div class="empty-note">${t("noClosed")}</div>`;
+        return;
+      }
+      closedTradesList.innerHTML = closedTradesData.map((tr) => {
+        const pnl = Number(tr.pnl) || 0;
+        const isProfit = pnl >= 0;
+        return `
+          <div class="row">
+            <div class="row-main">
+              <div class="row-title">${tr.symbol} <span class="tag ${isProfit ? "tag-buy" : "tag-sell"}">${tr.reason || (isProfit ? "TP" : "SL")}</span></div>
+              <div class="row-sub mono">${fmt(tr.entryPrice, 4)} → ${fmt(tr.exitPrice, 4)}</div>
+            </div>
+            <div class="mono" style="font-weight:600; color:${isProfit ? "var(--buy)" : "var(--sell)"};">${isProfit ? "+" : ""}${fmt(pnl)} USDT</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderAdminPanel() {
+      if (!isAdmin) return;
+      if (adminRequestsData.length === 0) {
+        adminRequestsList.innerHTML = `<div class="empty-note">${t("noPending")}</div>`;
+        return;
+      }
+      adminRequestsList.innerHTML = adminRequestsData.map((req, idx) => `
+        <div class="row">
+          <div class="row-main">
+            <div class="row-title">${req.userId}</div>
+            <div class="row-sub mono">Requested: ${fmt(req.requestedAmount)} USDT</div>
+          </div>
+          <div class="row-actions">
+            <button class="btn btn-buy btn-sm" data-approve="${idx}">${t("approve")}</button>
+            <button class="btn btn-sell btn-sm" data-reject="${idx}">${t("reject")}</button>
+          </div>
+        </div>
+      `).join("");
+
+      adminRequestsList.querySelectorAll("[data-approve]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const req = adminRequestsData[Number(btn.getAttribute("data-approve"))];
+          await updateDoc(req.ref, { status: "approved" });
+          showToast(t("toastAdminApproved"));
+        });
+      });
+      adminRequestsList.querySelectorAll("[data-reject]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const req = adminRequestsData[Number(btn.getAttribute("data-reject"))];
+          await updateDoc(req.ref, { status: "rejected" });
+          showToast(t("toastAdminRejected"));
+        });
+      });
+    }
+
+    // Balance request modal
+    openBalanceModalBtn.addEventListener("click", () => {
+      const usedCount = Number(accountData.balanceSetCount) || 0;
+      balanceModalWarning.innerHTML = usedCount === 0 ? t("firstRequestNote") : t("lastChanceNote");
+      balanceModal.classList.remove("hidden");
+    });
+    cancelBalanceBtn.addEventListener("click", () => balanceModal.classList.add("hidden"));
+
+    confirmBalanceBtn.addEventListener("click", async () => {
+      if (!currentUser) return;
+      const amount = Number(newBalanceInput.value);
+      if (!Number.isFinite(amount) || amount < MIN_BALANCE || amount > MAX_BALANCE) {
+        showToast(t("toastAmountRange"));
+        return;
+      }
+      await setDoc(doc(db, "userBots", currentUser.uid, "config", "balanceRequest"), {
+        requestedAmount: amount,
+        requestedAt: Date.now()
+      });
+      balanceModal.classList.add("hidden");
+      showToast(t("toastReqSubmitted"));
+    });
+
+    function resetForm() {
+      currentEditId = null;
+      selectedSide = "long";
+      selectedDays = new Set();
+      symbolSelect.value = "BTCUSDT";
+      buySideBtn.classList.add("on-buy"); sellSideBtn.classList.remove("on-sell");
+      tradeSizeInput.value = 100; maxOpenInput.value = 1; tpInput.value = 0.5; slInput.value = 0.5;
+      scheduleToggle.checked = false; scheduleFields.classList.add("hidden");
+      scheduleStart.value = "09:00"; scheduleEnd.value = "17:00";
+      cancelEditBtn.classList.add("hidden");
+    }
+
+    function startEdit(strategyId) {
+      const st = strategiesData.find((s) => s.id === strategyId);
+      if (!st) return;
+      currentEditId = strategyId;
+      symbolSelect.value = st.symbol;
+      selectedSide = st.side === "short" ? "short" : "long";
+      if (selectedSide === "long") { buySideBtn.classList.add("on-buy"); sellSideBtn.classList.remove("on-sell"); }
+      else { sellSideBtn.classList.add("on-sell"); buySideBtn.classList.remove("on-buy"); }
+      tradeSizeInput.value = st.tradeSize;
+      maxOpenInput.value = st.maxOpenTrades || 1;
+      tpInput.value = st.tpPercent;
+      slInput.value = st.slPercent;
+
+      if (st.schedule && Array.isArray(st.schedule.days) && st.schedule.days.length) {
+        scheduleToggle.checked = true;
+        scheduleFields.classList.remove("hidden");
+        selectedDays = new Set(st.schedule.days);
+        const toHHMM = (mins) => `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
+        scheduleStart.value = toHHMM(st.schedule.startMinutes);
+        scheduleEnd.value = toHHMM(st.schedule.endMinutes);
+      } else {
+        scheduleToggle.checked = false;
+        scheduleFields.classList.add("hidden");
+        selectedDays = new Set();
+      }
+
+      cancelEditBtn.classList.remove("hidden");
+      applyStaticText();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    cancelEditBtn.addEventListener("click", () => { resetForm(); applyStaticText(); });
+
+    function timeToMinutes(hhmm) {
+      const [h, m] = hhmm.split(":").map(Number);
+      return h * 60 + m;
+    }
+
+    addStrategyBtn.addEventListener("click", async () => {
+      if (!currentUser) return;
+      const activeCount = strategiesData.filter((s) => s.enabled === true && s.id !== currentEditId).length;
+
+      const tradeSize = Number(tradeSizeInput.value);
+      const maxOpenTrades = Math.max(1, Math.min(10, Number(maxOpenInput.value) || 1));
+      const tpPercent = Number(tpInput.value);
+      const slPercent = Number(slInput.value);
+
+      if (tradeSize < 10 || tpPercent <= 0 || slPercent <= 0) {
+        showToast(t("toastInvalidForm"));
+        return;
+      }
+
+      let schedule = null;
+      if (scheduleToggle.checked && selectedDays.size > 0) {
+        schedule = {
+          days: Array.from(selectedDays).sort(),
+          startMinutes: timeToMinutes(scheduleStart.value),
+          endMinutes: timeToMinutes(scheduleEnd.value)
+        };
+      }
+
+      const strategyId = currentEditId || ("st_" + Date.now());
+      const wasEnabledBefore = currentEditId ? strategiesData.find((s) => s.id === currentEditId)?.enabled === true : false;
+      const enabled = wasEnabledBefore || activeCount < MAX_ACTIVE_STRATEGIES;
+
+      await setDoc(doc(db, "userBots", currentUser.uid, "config", strategyId), {
+        symbol: symbolSelect.value,
+        side: selectedSide,
+        tradeSize,
+        maxOpenTrades,
+        tpPercent,
+        slPercent,
+        schedule,
+        enabled
+      });
+
+      showToast(currentEditId ? t("toastStratUpdated") : (enabled ? t("toastStratSaved") : t("toastStratSavedOff", MAX_ACTIVE_STRATEGIES)));
+      resetForm();
+      applyStaticText();
+    });
+
+    async function toggleStrategy(strategyId) {
+      if (!currentUser) return;
+      const target = strategiesData.find((s) => s.id === strategyId);
+      if (!target) return;
+
+      if (!target.enabled) {
+        const activeCount = strategiesData.filter((s) => s.enabled === true).length;
+        if (activeCount >= MAX_ACTIVE_STRATEGIES) {
+          showToast(t("toastTurnOffFirst", MAX_ACTIVE_STRATEGIES));
+          return;
+        }
+      }
+      await updateDoc(doc(db, "userBots", currentUser.uid, "config", strategyId), { enabled: !target.enabled });
+    }
+
+    cancelDeleteBtn.addEventListener("click", () => { pendingDeleteId = null; deleteModal.classList.add("hidden"); });
+    confirmDeleteBtn.addEventListener("click", async () => {
+      if (!currentUser || !pendingDeleteId) return;
+      try {
+        await deleteDoc(doc(db, "userBots", currentUser.uid, "config", pendingDeleteId));
+        showToast(t("toastDeleted"));
+      } catch (err) {
+        showToast(t("toastDeleteBlocked"));
+      }
+      pendingDeleteId = null;
+      deleteModal.classList.add("hidden");
+    });
+
+    applyStaticText();
+  </script>
+</body>
+</html>
