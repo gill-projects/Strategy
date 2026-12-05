@@ -1,13 +1,79 @@
 // engine/strategyEngine.js
+const { MAX_OPEN_TRADES_CAP } = require("../config/tokens");
+
+// --- Grid helpers -----------------------------------------------------
+//
+// strategy.entryGaps: array of { value: number, type: "percent" | "fixed" }.
+//   - entryGaps[0] = gap required (from the 1st entry) before the 2nd
+//     entry can open; entryGaps[1] = gap required (from the 2nd entry)
+//     before the 3rd; and so on.
+//   - "Set for All": give a single-item array, e.g. [{ value: 2, type:
+//     "percent" }] — it's reused for every later entry.
+//   - "Per-Trade Override": give more items, one per entry; once the
+//     array runs out, the LAST item keeps being reused.
+//   - type "percent": gap is value% of the previous entry's price.
+//     type "fixed": gap is a flat $ amount.
+// There is no gap needed for the very first entry — the user opens that
+// one directly by enabling/configuring the strategy.
+function getGapForNextEntry(strategy, existingEntryCount) {
+  const gaps = Array.isArray(strategy.entryGaps) && strategy.entryGaps.length > 0
+    ? strategy.entryGaps
+    : [{ value: 1, type: "percent" }]; // safe default if nothing configured
+
+  // existingEntryCount = 1 means we're deciding whether to open the 2nd
+  // entry, which uses gaps[0]; existingEntryCount = 2 -> gaps[1]; etc.
+  const idx = Math.min(existingEntryCount - 1, gaps.length - 1);
+  const gap = gaps[idx] || gaps[gaps.length - 1];
+
+  return {
+    value: Number(gap.value) || 0,
+    type: gap.type === "fixed" ? "fixed" : "percent"
+  };
+}
+
+// strategy.tradeSizes: array of $ amounts, same "set for all / per-trade
+// override" shape as entryGaps. Falls back to strategy.tradeSize (the
+// old single-value field) if tradeSizes isn't set, so existing strategies
+// keep working unchanged.
+function getSizeForEntry(strategy, entryIndex) {
+  const fallback = Number(strategy.tradeSize) || 100;
+  const sizes = Array.isArray(strategy.tradeSizes) && strategy.tradeSizes.length > 0
+    ? strategy.tradeSizes
+    : [fallback];
+
+  const idx = Math.min(entryIndex, sizes.length - 1);
+  return Number(sizes[idx]) || fallback;
+}
+
+// Is the market far enough past the last entry, in the adverse direction,
+// to allow the next grid entry? (Long -> price must have dropped by the
+// gap; Short -> price must have risen by the gap.)
+function gapConditionMet(lastEntry, currentPrice, gap) {
+  const required = gap.type === "percent"
+    ? lastEntry.entryPrice * (gap.value / 100)
+    : gap.value;
+
+  if (required <= 0) return true; // no gap configured = no restriction
+
+  if (lastEntry.side === "short") {
+    return currentPrice >= lastEntry.entryPrice + required;
+  }
+  return currentPrice <= lastEntry.entryPrice - required;
+}
 
 // Runs one strategy for one tick.
 //
 // context.openTrades is an array (a strategy can now hold more than one
-// concurrent trade, up to strategy.maxOpenTrades). Existing trades are
-// always checked for TP/SL, regardless of schedule. A new trade is only
-// opened when context.allowNewEntries is true (false outside the
-// strategy's configured schedule window) AND the strategy is below its
-// maxOpenTrades limit AND there's enough balance.
+// concurrent trade, up to strategy.maxOpenTrades, capped at
+// MAX_OPEN_TRADES_CAP). Existing trades are always checked for TP/SL,
+// regardless of schedule — each trade's TP/SL is fully independent of
+// every other trade's. A new (grid) trade is only opened when:
+//   1. context.allowNewEntries is true (schedule window), AND
+//   2. the strategy is below its maxOpenTrades limit, AND
+//   3. there's enough balance, AND
+//   4. (if this isn't the very first entry) price has moved past the
+//      last entry by that entry's configured gap, in the direction
+//      opposite the strategy's side.
 async function runSingleStrategy(userId, strategy, currentPrice, context = {}) {
   const {
     balance = 0,
@@ -19,14 +85,15 @@ async function runSingleStrategy(userId, strategy, currentPrice, context = {}) {
   const strategyId = strategy.id || "default";
   const tpPercent = Number(strategy.tpPercent) || 0.5;
   const slPercent = Number(strategy.slPercent) || 0.5;
-  const tradeSize = Number(strategy.tradeSize) || 100;
-  const maxOpenTrades = Math.max(1, Math.min(10, Number(strategy.maxOpenTrades) || 1));
+  const maxOpenTrades = Math.max(1, Math.min(MAX_OPEN_TRADES_CAP, Number(strategy.maxOpenTrades) || 1));
 
   let nextBalance = Number(balance);
   const closedTrades = [];
   const stillOpen = [];
 
   // 1. Check every existing trade for TP/SL — always, even outside schedule.
+  // TP/SL stays per-trade and independent; closing one trade never affects
+  // any other trade's TP/SL.
   for (const trade of openTrades) {
     const isLong = trade.side !== "short";
     const hitTp = isLong ? currentPrice >= trade.tpPrice : currentPrice <= trade.tpPrice;
@@ -47,35 +114,49 @@ async function runSingleStrategy(userId, strategy, currentPrice, context = {}) {
         closedAt: Date.now()
       });
     } else {
-      stillOpen.push(trade);
+      stillOpen.push(trade); // order preserved -> last item is the most recent entry
     }
   }
 
   let nextOpenTrades = stillOpen;
 
-  // 2. Maybe open one new trade — only within schedule, under the limit,
-  // and with enough balance.
-  if (allowNewEntries && nextOpenTrades.length < maxOpenTrades && nextBalance >= tradeSize && currentPrice > 0) {
-    const side = strategy.side === "short" ? "short" : "long";
-    const tpPrice =
-      side === "long" ? currentPrice * (1 + tpPercent / 100) : currentPrice * (1 - tpPercent / 100);
-    const slPrice =
-      side === "long" ? currentPrice * (1 - slPercent / 100) : currentPrice * (1 + slPercent / 100);
+  // 2. Maybe open one new (grid) trade.
+  const existingCount = nextOpenTrades.length;
+  const side = strategy.side === "short" ? "short" : "long"; // direction is locked per-strategy
 
-    nextBalance = Number((nextBalance - tradeSize).toFixed(2));
-    nextOpenTrades = [
-      ...nextOpenTrades,
-      {
-        strategyId,
-        symbol: strategy.symbol,
-        side,
-        entryPrice: currentPrice,
-        tpPrice,
-        slPrice,
-        tradeSize,
-        openedAt: Date.now()
-      }
-    ];
+  let gapOk = true;
+  if (existingCount > 0) {
+    const lastEntry = nextOpenTrades[existingCount - 1];
+    const gap = getGapForNextEntry(strategy, existingCount);
+    gapOk = gapConditionMet(lastEntry, currentPrice, gap);
+  }
+  // existingCount === 0 -> this is the strategy's very first entry, no gap
+  // check needed; it opens as soon as schedule/balance allow it.
+
+  if (allowNewEntries && gapOk && existingCount < maxOpenTrades && currentPrice > 0) {
+    const tradeSize = getSizeForEntry(strategy, existingCount);
+
+    if (nextBalance >= tradeSize) {
+      const tpPrice =
+        side === "long" ? currentPrice * (1 + tpPercent / 100) : currentPrice * (1 - tpPercent / 100);
+      const slPrice =
+        side === "long" ? currentPrice * (1 - slPercent / 100) : currentPrice * (1 + slPercent / 100);
+
+      nextBalance = Number((nextBalance - tradeSize).toFixed(2));
+      nextOpenTrades = [
+        ...nextOpenTrades,
+        {
+          strategyId,
+          symbol: strategy.symbol,
+          side,
+          entryPrice: currentPrice,
+          tpPrice,
+          slPrice,
+          tradeSize,
+          openedAt: Date.now()
+        }
+      ];
+    }
   }
 
   if (typeof onSaveStrategyState === "function") {
@@ -91,4 +172,4 @@ async function runSingleStrategy(userId, strategy, currentPrice, context = {}) {
   return { balance: nextBalance, openTrades: nextOpenTrades, closedTrades };
 }
 
-module.exports = { runSingleStrategy };
+module.exports = { runSingleStrategy, getGapForNextEntry, getSizeForEntry, gapConditionMet };
