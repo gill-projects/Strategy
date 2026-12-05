@@ -41,6 +41,8 @@ const db = admin.firestore();
 // (Can't do anything until that account has signed in at least once, so
 // it exists in Firebase Auth.)
 async function ensureAdminClaim() {
+  if (!ADMIN_EMAIL) return;
+
   let userRecord;
   try {
     userRecord = await admin.auth().getUserByEmail(ADMIN_EMAIL);
@@ -257,5 +259,8 @@ module.exports = {
   bootstrapNewUsers,
   ensureAdminClaim,
   fetchAllUserDocs,
+  saveStrategyState,
   processBalanceRequests,
-  processAdminD
+  processAdminDecisions,
+  cacheLivePrices
+};
