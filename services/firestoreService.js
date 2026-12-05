@@ -5,7 +5,8 @@
 //   userBots/{userId}/config/{strategyId}     -> strategy settings (user-editable)
 //   userBots/{userId}/state/{strategyId}      -> { openTrades: [...] } (backend-only write)
 //   userBots/{userId}/trades/{tradeId}        -> closed trade log      (backend-only write)
-//   adminRequests/{requestId}                 -> 3rd+ balance request, needs admin approval
+//   (a 3rd+ balance request is parked right on state/balanceRequest as
+//   status "pending_admin" — the admin account decides it there directly)
 //   goldBot/livePrices                        -> public cache of the latest fetched prices
 //
 // goldBot never stores anything user-specific — only prices — so its public
@@ -15,7 +16,8 @@ const admin = require("firebase-admin");
 const {
   MAX_BALANCE_SET_COUNT,
   MIN_ALLOWED_BALANCE,
-  MAX_ALLOWED_BALANCE
+  MAX_ALLOWED_BALANCE,
+  ADMIN_EMAIL
 } = require("../config/tokens");
 
 if (!admin.apps.length) {
@@ -31,6 +33,29 @@ if (!admin.apps.length) {
 }
 
 const db = admin.firestore();
+
+// firestore.rules checks request.auth.token.admin == true (a custom
+// claim), not the email directly — claims can't be spoofed by a client,
+// unlike anything read from a document. This sets that claim on the one
+// admin account the first time it's seen; nothing to do once it's set.
+// (Can't do anything until that account has signed in at least once, so
+// it exists in Firebase Auth.)
+async function ensureAdminClaim() {
+  let userRecord;
+  try {
+    userRecord = await admin.auth().getUserByEmail(ADMIN_EMAIL);
+  } catch (err) {
+    if (err.code === "auth/user-not-found") return;
+    throw err;
+  }
+
+  if (!userRecord.customClaims || userRecord.customClaims.admin !== true) {
+    await admin.auth().setCustomUserClaims(userRecord.uid, {
+      ...(userRecord.customClaims || {}),
+      admin: true
+    });
+  }
+}
 
 // The frontend can never create userBots/{uid} itself (the rules block all
 // client writes to that doc, on purpose). So the backend creates a default
@@ -136,17 +161,16 @@ async function processBalanceRequests(userDocs) {
     let result;
 
     if (usedCount >= MAX_BALANCE_SET_COUNT) {
-      // The automatic quota is used up — queue this for a human admin to
-      // approve or reject, instead of rejecting it outright.
-      await db.collection("adminRequests").add({
-        userId,
-        requestedAmount,
-        requestedAt: Date.now(),
-        status: "pending",
-        notifiedAt: null
-      });
+      // The automatic quota is used up. Instead of rejecting outright,
+      // park this as "pending_admin" right on state/balanceRequest — the
+      // admin account (via its custom claim) can read and decide it
+      // directly there, no separate collection needed. processAdminDecisions()
+      // below picks up whatever the admin decides.
       result = {
         status: "pending_admin",
+        requestedAmount,
+        requestedAt: Date.now(),
+        appliedAt: null,
         reason: `Automatic balance-set quota (${MAX_BALANCE_SET_COUNT}) already used — sent to an admin for approval.`,
         processedAt: Date.now()
       };
@@ -157,6 +181,7 @@ async function processBalanceRequests(userDocs) {
     ) {
       result = {
         status: "rejected",
+        appliedAt: Date.now(),
         reason: `Amount must be between ${MIN_ALLOWED_BALANCE} and ${MAX_ALLOWED_BALANCE}.`,
         processedAt: Date.now()
       };
@@ -171,7 +196,13 @@ async function processBalanceRequests(userDocs) {
       userDoc.data.balance = newBalance;
       userDoc.data.balanceSetCount = newCount;
 
-      result = { status: "approved", newBalance, remainingSets: MAX_BALANCE_SET_COUNT - newCount, processedAt: Date.now() };
+      result = {
+        status: "approved",
+        newBalance,
+        appliedAt: Date.now(),
+        remainingSets: MAX_BALANCE_SET_COUNT - newCount,
+        processedAt: Date.now()
+      };
     }
 
     await userRef.collection("state").doc("balanceRequest").set(result, { merge: true });
@@ -179,38 +210,34 @@ async function processBalanceRequests(userDocs) {
   }
 }
 
-// Applies whatever decision the admin made (via the frontend's admin panel,
-// which can only set status to "approved" or "rejected" on an
-// adminRequests doc — enforced by firestore.rules, not by this code).
-// Approved requests get the balance actually set here (only the backend
-// can write it); either way, the user is notified through
-// state/balanceRequest, same as the automatic flow.
-async function processAdminApprovals() {
+// Applies whatever decision the admin made directly on a
+// state/{uid}/balanceRequest doc (the admin account, via its custom
+// claim, is the only client allowed to write status there — see
+// firestore.rules). This sweeps every user's balanceRequest doc for a
+// decision that hasn't been applied yet, actually sets the balance for an
+// approval (only the backend can write it), and marks it applied either
+// way so it's never reprocessed.
+async function processAdminDecisions() {
   const pendingDecisions = await db
-    .collection("adminRequests")
+    .collectionGroup("state")
     .where("status", "in", ["approved", "rejected"])
-    .where("notifiedAt", "==", null)
+    .where("appliedAt", "==", null)
     .get();
 
-  for (const requestDoc of pendingDecisions.docs) {
-    const request = requestDoc.data();
-    const userRef = db.collection("userBots").doc(request.userId);
+  for (const stateDoc of pendingDecisions.docs) {
+    if (stateDoc.id !== "balanceRequest") continue; // ignore unrelated per-strategy state docs
 
-    let result;
+    const request = stateDoc.data();
+    const userId = stateDoc.ref.parent.parent.id;
+    const userRef = db.collection("userBots").doc(userId);
+
     if (request.status === "approved") {
       const newBalance = Number(Number(request.requestedAmount).toFixed(2));
       await userRef.set({ balance: newBalance }, { merge: true });
-      result = { status: "approved", newBalance, processedAt: Date.now() };
+      await stateDoc.ref.set({ newBalance, appliedAt: Date.now() }, { merge: true });
     } else {
-      result = {
-        status: "rejected",
-        reason: "An admin declined this balance request.",
-        processedAt: Date.now()
-      };
+      await stateDoc.ref.set({ appliedAt: Date.now() }, { merge: true });
     }
-
-    await userRef.collection("state").doc("balanceRequest").set(result, { merge: true });
-    await requestDoc.ref.update({ notifiedAt: admin.firestore.FieldValue.serverTimestamp() });
   }
 }
 
@@ -228,9 +255,7 @@ async function cacheLivePrices(prices) {
 
 module.exports = {
   bootstrapNewUsers,
+  ensureAdminClaim,
   fetchAllUserDocs,
   processBalanceRequests,
-  processAdminApprovals,
-  saveStrategyState,
-  cacheLivePrices
-};
+  processAdminD
