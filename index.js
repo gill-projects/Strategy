@@ -8,9 +8,10 @@ const { runSingleStrategy } = require("./engine/strategyEngine");
 const { runMultiUserEngine } = require("./engine/userEngine");
 const {
   bootstrapNewUsers,
+  ensureAdminClaim,
   fetchAllUserDocs,
   processBalanceRequests,
-  processAdminApprovals,
+  processAdminDecisions,
   saveStrategyState,
   cacheLivePrices
 } = require("./services/firestoreService");
@@ -25,9 +26,10 @@ async function getLivePricesAndCache(neededSymbols) {
 
 async function tick() {
   await bootstrapNewUsers();
+  await ensureAdminClaim();
   const userDocs = await fetchAllUserDocs();
   await processBalanceRequests(userDocs);
-  await processAdminApprovals();
+  await processAdminDecisions();
   return runMultiUserEngine(userDocs, getLivePricesAndCache, runSingleStrategy, saveStrategyState);
 }
 
