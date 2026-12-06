@@ -3,7 +3,7 @@
 // Matches this data model:
 //   userBots/{userId}                         -> { balance, balanceSetCount }
 //   userBots/{userId}/config/{strategyId}     -> strategy settings (user-editable)
-//   userBots/{userId}/state/{strategyId}      -> { openTrades: [...] } (backend-only write)
+//   userBots/{userId}/state/{strategyId}      -> { openTrades: [...], firstEntryDone } (backend-only write)
 //   userBots/{userId}/trades/{tradeId}        -> closed trade log      (backend-only write)
 //   (a 3rd+ balance request is parked right on state/balanceRequest as
 //   status "pending_admin" — the admin account decides it there directly)
@@ -129,14 +129,17 @@ async function fetchAllUserDocs() {
   return userDocs;
 }
 
-// Persists one strategy's latest balance/open trades, and logs any trades
-// that closed this tick (a strategy can close more than one at once, if
-// maxOpenTrades > 1).
-async function saveStrategyState({ userId, strategyId, balance, openTrades, closedTrades }) {
+// Persists one strategy's latest balance/open trades/firstEntryDone flag,
+// and logs any trades that closed this tick (a strategy can close more
+// than one at once, if maxOpenTrades > 1).
+async function saveStrategyState({ userId, strategyId, balance, openTrades, closedTrades, firstEntryDone }) {
   const userRef = db.collection("userBots").doc(userId);
 
   await userRef.set({ balance }, { merge: true });
-  await userRef.collection("state").doc(strategyId).set({ openTrades: openTrades || [] }, { merge: true });
+  await userRef
+    .collection("state")
+    .doc(strategyId)
+    .set({ openTrades: openTrades || [], firstEntryDone: firstEntryDone === true }, { merge: true });
 
   for (const trade of closedTrades || []) {
     await userRef.collection("trades").add(trade);
