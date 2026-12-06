@@ -851,6 +851,7 @@ An admin account can view account data strictly to review balance requests that 
       while (gapRows.length < neededRows) gapRows.push({ value: gapRows.length ? gapRows[gapRows.length - 1].value : 1, type: "percent" });
       gapRows.length = neededRows;
 
+      gapListFields.classList.toggle("hidden", !gapModeToggle.checked);
       if (!gapModeToggle.checked) { gapListFields.innerHTML = ""; return; }
 
       gapListFields.innerHTML = gapRows.map((row, i) => `
@@ -884,6 +885,7 @@ An admin account can view account data strictly to review balance requests that 
       while (sizeRows.length < maxOpen) sizeRows.push(Number(tradeSizeInput.value) || 100);
       sizeRows.length = maxOpen;
 
+      sizeListFields.classList.toggle("hidden", !sizeModeToggle.checked);
       if (!sizeModeToggle.checked) { sizeListFields.innerHTML = ""; return; }
 
       sizeListFields.innerHTML = sizeRows.map((val, i) => `
