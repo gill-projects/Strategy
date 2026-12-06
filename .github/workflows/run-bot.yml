@@ -1,8 +1,6 @@
-name: Run Gold Trade Bot
+Name: Run Gold Trade Bot
 
 on:
-  schedule:
-    - cron: "*/5 * * * *"   # every 5 minutes — GitHub Actions' minimum reliable interval
   workflow_dispatch: {}      # lets you also trigger it manually from the Actions tab
 
 jobs:
