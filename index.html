@@ -17,10 +17,10 @@
       --gold-bright: #e8c37f;
       --ink: #eceae4;
       --ink-dim: #8b8e96;
-      --buy: #39c07a;
-      --buy-soft: rgba(57, 192, 122, 0.12);
-      --sell: #e2574f;
-      --sell-soft: rgba(226, 87, 79, 0.12);
+      --buy: #16d481;
+      --buy-soft: rgba(22, 212, 129, 0.14);
+      --sell: #ff1a3c;
+      --sell-soft: rgba(255, 26, 60, 0.16);
       --warn: #d99a3f;
       --warn-soft: rgba(217, 154, 63, 0.12);
     }
@@ -120,9 +120,9 @@
     .form-grid .field.span-2 { grid-column: 1 / -1; }
 
     .side-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .side-btn { padding: 10px; border-radius: 8px; font-weight: 700; font-size: 0.82rem; border: 1px solid var(--hairline); background: var(--panel-raised); color: var(--ink-dim); cursor: pointer; font-family: inherit; }
-    .side-btn.on-buy { background: var(--buy-soft); border-color: var(--buy); color: var(--buy); }
-    .side-btn.on-sell { background: var(--sell-soft); border-color: var(--sell); color: var(--sell); }
+    .side-btn { padding: 12px; border-radius: 10px; font-weight: 800; font-size: 0.86rem; letter-spacing: 0.02em; border: 2px solid var(--hairline); background: var(--panel-raised); color: var(--ink-dim); cursor: pointer; font-family: inherit; transition: background 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s; }
+    .side-btn.on-buy { background: var(--buy); border-color: var(--buy); color: #042714; box-shadow: 0 2px 14px rgba(22, 212, 129, 0.38); }
+    .side-btn.on-sell { background: var(--sell); border-color: var(--sell); color: #fff; box-shadow: 0 2px 16px rgba(255, 26, 60, 0.5); }
 
     .day-grid { display: flex; gap: 5px; flex-wrap: wrap; }
     .day-chip { padding: 7px 0; width: 38px; text-align: center; border-radius: 7px; border: 1px solid var(--hairline); background: var(--panel-raised); color: var(--ink-dim); font-size: 0.72rem; cursor: pointer; }
@@ -337,7 +337,6 @@
           </div>
         </div>
         <div id="gapListFields" class="hidden"></div>
-        <div class="schedule-hint" id="gapHint">Each next entry only opens once price moves this far against you from the last one — same direction as your strategy (down for LONG, up for SHORT).</div>
 
         <div class="toggle-row" style="margin-top:14px;">
           <label id="labelSizeModeToggle">Different size per entry</label>
@@ -560,7 +559,6 @@
         gapType: "Gap unit",
         optGapPercent: "% of last entry price",
         optGapFixed: "Fixed $ amount",
-        gapHint: "Each next entry only opens once price moves this far against you from the last one — same direction as your strategy (down for LONG, up for SHORT).",
         gapEntryLabel: (n) => `Gap before entry ${n}`,
         sizeModeToggle: "Different size per entry",
         sizeEntryLabel: (n) => `Entry ${n} size (USDT)`,
@@ -677,7 +675,6 @@ An admin account can view account data strictly to review balance requests that 
         gapType: "گیپ یونٹ",
         optGapPercent: "پچھلی اینٹری قیمت کا %",
         optGapFixed: "مقررہ $ رقم",
-        gapHint: "اگلی اینٹری تبھی کھلے گی جب قیمت پچھلی اینٹری سے اتنا فاصلہ آپ کی حکمت عملی کی مخالف سمت میں طے کر چکی ہو (LONG میں نیچے، SHORT میں اوپر)۔",
         gapEntryLabel: (n) => `اینٹری ${n} سے پہلے گیپ`,
         sizeModeToggle: "ہر اینٹری کا سائز الگ رکھیں",
         sizeEntryLabel: (n) => `اینٹری ${n} سائز (USDT)`,
@@ -794,7 +791,6 @@ An admin account can view account data strictly to review balance requests that 
       document.getElementById("labelGapType").textContent = t("gapType");
       document.getElementById("optGapPercent").textContent = t("optGapPercent");
       document.getElementById("optGapFixed").textContent = t("optGapFixed");
-      document.getElementById("gapHint").textContent = t("gapHint");
       document.getElementById("labelSizeModeToggle").textContent = t("sizeModeToggle");
       buildGapRows(); buildSizeRows();
       document.getElementById("labelScheduleToggle").textContent = t("scheduleToggle");
