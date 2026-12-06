@@ -249,7 +249,7 @@
         </div>
         <div class="field">
           <label id="labelMaxOpen">Max open trades</label>
-          <input type="number" id="maxOpenInput" value="1" min="1" max="10" step="1" />
+          <input type="number" id="maxOpenInput" value="1" min="1" max="20" step="1" />
         </div>
         <div class="field">
           <label id="labelTp">Take profit (%)</label>
@@ -259,6 +259,36 @@
           <label id="labelSl">Stop loss (%)</label>
           <input type="number" id="slInput" value="0.5" min="0.1" step="0.1" />
         </div>
+      </div>
+
+      <div class="panel" style="background:var(--panel-raised); margin-bottom:12px;">
+        <div class="panel-title" style="margin-bottom:8px;"><span id="labelGridTitle">Grid entries</span></div>
+
+        <div class="toggle-row">
+          <label id="labelGapModeToggle">Different gap per entry</label>
+          <label class="switch"><input type="checkbox" id="gapModeToggle" /><span class="slider"></span></label>
+        </div>
+        <div id="gapSameField" class="form-grid">
+          <div class="field">
+            <label id="labelGapValue">Gap before next entry</label>
+            <input type="number" id="gapValueInput" value="1" min="0.01" step="0.01" />
+          </div>
+          <div class="field">
+            <label id="labelGapType">Gap unit</label>
+            <select id="gapTypeInput">
+              <option value="percent" id="optGapPercent">% of last entry price</option>
+              <option value="fixed" id="optGapFixed">Fixed $ amount</option>
+            </select>
+          </div>
+        </div>
+        <div id="gapListFields" class="hidden"></div>
+        <div class="schedule-hint" id="gapHint">Each next entry only opens once price moves this far against you from the last one — same direction as your strategy (down for LONG, up for SHORT).</div>
+
+        <div class="toggle-row" style="margin-top:14px;">
+          <label id="labelSizeModeToggle">Different size per entry</label>
+          <label class="switch"><input type="checkbox" id="sizeModeToggle" /><span class="slider"></span></label>
+        </div>
+        <div id="sizeListFields" class="hidden"></div>
       </div>
 
       <div class="toggle-row">
@@ -447,6 +477,16 @@
         maxOpen: "Max open trades",
         tp: "Take profit (%)",
         sl: "Stop loss (%)",
+        gridTitle: "Grid entries",
+        gapModeToggle: "Different gap per entry",
+        gapValue: "Gap before next entry",
+        gapType: "Gap unit",
+        optGapPercent: "% of last entry price",
+        optGapFixed: "Fixed $ amount",
+        gapHint: "Each next entry only opens once price moves this far against you from the last one — same direction as your strategy (down for LONG, up for SHORT).",
+        gapEntryLabel: (n) => `Gap before entry ${n}`,
+        sizeModeToggle: "Different size per entry",
+        sizeEntryLabel: (n) => `Entry ${n} size (USDT)`,
         scheduleToggle: "Restrict to a schedule (optional)",
         days: "Active days (Pakistan time)",
         startTime: "Start time",
@@ -540,6 +580,16 @@ An admin account can view account data strictly to review balance requests that 
         maxOpen: "زیادہ سے زیادہ اوپن ٹریڈز",
         tp: "ٹیک پرافٹ (%)",
         sl: "اسٹاپ لاس (%)",
+        gridTitle: "گرڈ اینٹریز",
+        gapModeToggle: "ہر اینٹری کا گیپ الگ رکھیں",
+        gapValue: "اگلی اینٹری سے پہلے گیپ",
+        gapType: "گیپ یونٹ",
+        optGapPercent: "پچھلی اینٹری قیمت کا %",
+        optGapFixed: "مقررہ $ رقم",
+        gapHint: "اگلی اینٹری تبھی کھلے گی جب قیمت پچھلی اینٹری سے اتنا فاصلہ آپ کی حکمت عملی کی مخالف سمت میں طے کر چکی ہو (LONG میں نیچے، SHORT میں اوپر)۔",
+        gapEntryLabel: (n) => `اینٹری ${n} سے پہلے گیپ`,
+        sizeModeToggle: "ہر اینٹری کا سائز الگ رکھیں",
+        sizeEntryLabel: (n) => `اینٹری ${n} سائز (USDT)`,
         scheduleToggle: "شیڈول تک محدود کریں (اختیاری)",
         days: "فعال دن (پاکستان وقت)",
         startTime: "شروع کا وقت",
@@ -635,6 +685,15 @@ An admin account can view account data strictly to review balance requests that 
       document.getElementById("labelMaxOpen").textContent = t("maxOpen");
       document.getElementById("labelTp").textContent = t("tp");
       document.getElementById("labelSl").textContent = t("sl");
+      document.getElementById("labelGridTitle").textContent = t("gridTitle");
+      document.getElementById("labelGapModeToggle").textContent = t("gapModeToggle");
+      document.getElementById("labelGapValue").textContent = t("gapValue");
+      document.getElementById("labelGapType").textContent = t("gapType");
+      document.getElementById("optGapPercent").textContent = t("optGapPercent");
+      document.getElementById("optGapFixed").textContent = t("optGapFixed");
+      document.getElementById("gapHint").textContent = t("gapHint");
+      document.getElementById("labelSizeModeToggle").textContent = t("sizeModeToggle");
+      buildGapRows(); buildSizeRows();
       document.getElementById("labelScheduleToggle").textContent = t("scheduleToggle");
       document.getElementById("labelDays").textContent = t("days");
       document.getElementById("labelStartTime").textContent = t("startTime");
@@ -700,6 +759,8 @@ An admin account can view account data strictly to review balance requests that 
     let isAdmin = false;
     let selectedSide = "long";
     let selectedDays = new Set();
+    let gapRows = [];   // per-entry gap overrides: [{ value, type }], index 0 = gap before entry 2
+    let sizeRows = [];  // per-entry size overrides: [number], index 0 = entry 1's size
     let pendingDeleteId = null;
     let currentEditId = null;
     let lastSeenBalanceResultAt = 0;
@@ -725,6 +786,13 @@ An admin account can view account data strictly to review balance requests that 
     const maxOpenInput = document.getElementById("maxOpenInput");
     const tpInput = document.getElementById("tpInput");
     const slInput = document.getElementById("slInput");
+    const gapModeToggle = document.getElementById("gapModeToggle");
+    const gapSameField = document.getElementById("gapSameField");
+    const gapValueInput = document.getElementById("gapValueInput");
+    const gapTypeInput = document.getElementById("gapTypeInput");
+    const gapListFields = document.getElementById("gapListFields");
+    const sizeModeToggle = document.getElementById("sizeModeToggle");
+    const sizeListFields = document.getElementById("sizeListFields");
     const scheduleToggle = document.getElementById("scheduleToggle");
     const scheduleFields = document.getElementById("scheduleFields");
     const dayGrid = document.getElementById("dayGrid");
@@ -773,6 +841,72 @@ An admin account can view account data strictly to review balance requests that 
         });
       });
     }
+
+    // Per-entry gap rows: one row per gap NEEDED, i.e. (max open trades - 1),
+    // since the very first entry never needs a gap.
+    function buildGapRows() {
+      const maxOpen = Math.max(1, Math.min(20, Number(maxOpenInput.value) || 1));
+      const neededRows = Math.max(0, maxOpen - 1);
+
+      while (gapRows.length < neededRows) gapRows.push({ value: gapRows.length ? gapRows[gapRows.length - 1].value : 1, type: "percent" });
+      gapRows.length = neededRows;
+
+      if (!gapModeToggle.checked) { gapListFields.innerHTML = ""; return; }
+
+      gapListFields.innerHTML = gapRows.map((row, i) => `
+        <div class="form-grid">
+          <div class="field">
+            <label>${t("gapEntryLabel", i + 2)}</label>
+            <input type="number" class="gap-row-value" data-idx="${i}" value="${row.value}" min="0.01" step="0.01" />
+          </div>
+          <div class="field">
+            <label>${t("gapType")}</label>
+            <select class="gap-row-type" data-idx="${i}">
+              <option value="percent" ${row.type === "percent" ? "selected" : ""}>${t("optGapPercent")}</option>
+              <option value="fixed" ${row.type === "fixed" ? "selected" : ""}>${t("optGapFixed")}</option>
+            </select>
+          </div>
+        </div>
+      `).join("");
+
+      gapListFields.querySelectorAll(".gap-row-value").forEach((el) => {
+        el.addEventListener("input", () => { gapRows[Number(el.getAttribute("data-idx"))].value = Number(el.value); });
+      });
+      gapListFields.querySelectorAll(".gap-row-type").forEach((el) => {
+        el.addEventListener("change", () => { gapRows[Number(el.getAttribute("data-idx"))].type = el.value; });
+      });
+    }
+
+    // Per-entry size rows: one row per possible entry (= max open trades).
+    function buildSizeRows() {
+      const maxOpen = Math.max(1, Math.min(20, Number(maxOpenInput.value) || 1));
+
+      while (sizeRows.length < maxOpen) sizeRows.push(Number(tradeSizeInput.value) || 100);
+      sizeRows.length = maxOpen;
+
+      if (!sizeModeToggle.checked) { sizeListFields.innerHTML = ""; return; }
+
+      sizeListFields.innerHTML = sizeRows.map((val, i) => `
+        <div class="field">
+          <label>${t("sizeEntryLabel", i + 1)}</label>
+          <input type="number" class="size-row-value" data-idx="${i}" value="${val}" min="10" step="10" />
+        </div>
+      `).join("");
+
+      sizeListFields.querySelectorAll(".size-row-value").forEach((el) => {
+        el.addEventListener("input", () => { sizeRows[Number(el.getAttribute("data-idx"))] = Number(el.value); });
+      });
+    }
+
+    gapModeToggle.addEventListener("change", () => {
+      gapSameField.classList.toggle("hidden", gapModeToggle.checked);
+      buildGapRows();
+    });
+    sizeModeToggle.addEventListener("change", () => {
+      tradeSizeInput.closest(".field").classList.toggle("hidden", sizeModeToggle.checked);
+      buildSizeRows();
+    });
+    maxOpenInput.addEventListener("input", () => { buildGapRows(); buildSizeRows(); });
 
     document.querySelectorAll(".collapsible-header").forEach((header) => {
       header.addEventListener("click", () => {
@@ -938,6 +1072,16 @@ An admin account can view account data strictly to review balance requests that 
       return `${dayLabels} ${toHHMM(schedule.startMinutes)}–${toHHMM(schedule.endMinutes)} PKT`;
     }
 
+    function entrySummary(st) {
+      const gaps = Array.isArray(st.entryGaps) && st.entryGaps.length ? st.entryGaps : null;
+      const sizes = Array.isArray(st.tradeSizes) && st.tradeSizes.length ? st.tradeSizes : null;
+      const gapText = gaps
+        ? gaps.map((g) => `${g.value}${g.type === "fixed" ? "$" : "%"}`).join(",")
+        : null;
+      const sizeText = sizes && sizes.length > 1 ? sizes.join(",") : null;
+      return { gapText, sizeText };
+    }
+
     function renderStrategies() {
       const activeCount = strategiesData.filter((s) => s.enabled === true).length;
       activeCountDisplay.textContent = t("activeCount", activeCount);
@@ -952,6 +1096,7 @@ An admin account can view account data strictly to review balance requests that 
         const schedText = scheduleSummary(st.schedule);
         const openCount = (openTradesByStrategy[st.id] || []).length;
         const hasOpen = openCount > 0;
+        const { gapText, sizeText } = entrySummary(st);
         return `
           <div class="row">
             <div class="row-main">
@@ -960,7 +1105,7 @@ An admin account can view account data strictly to review balance requests that 
                 <span class="tag ${isBuy ? "tag-buy" : "tag-sell"}">${isBuy ? "LONG" : "SHORT"}</span>
                 ${hasOpen ? `<span class="tag tag-warn">${openCount} open</span>` : ""}
               </div>
-              <div class="row-sub mono">Size ${st.tradeSize} · Max ${st.maxOpenTrades || 1} · TP ${st.tpPercent}% · SL ${st.slPercent}%</div>
+              <div class="row-sub mono">Size ${sizeText || st.tradeSize} · Max ${st.maxOpenTrades || 1} · TP ${st.tpPercent}% · SL ${st.slPercent}%${gapText ? ` · Gap ${gapText}` : ""}</div>
               ${schedText ? `<div class="row-sub">${schedText}</div>` : ""}
             </div>
             <div class="row-actions">
@@ -1096,6 +1241,12 @@ An admin account can view account data strictly to review balance requests that 
       symbolSelect.value = "BTCUSDT";
       buySideBtn.classList.add("on-buy"); sellSideBtn.classList.remove("on-sell");
       tradeSizeInput.value = 100; maxOpenInput.value = 1; tpInput.value = 0.5; slInput.value = 0.5;
+      tradeSizeInput.closest(".field").classList.remove("hidden");
+      gapModeToggle.checked = false; gapSameField.classList.remove("hidden");
+      gapValueInput.value = 1; gapTypeInput.value = "percent";
+      sizeModeToggle.checked = false;
+      gapRows = []; sizeRows = [];
+      buildGapRows(); buildSizeRows();
       scheduleToggle.checked = false; scheduleFields.classList.add("hidden");
       scheduleStart.value = "09:00"; scheduleEnd.value = "17:00";
       cancelEditBtn.classList.add("hidden");
@@ -1113,6 +1264,40 @@ An admin account can view account data strictly to review balance requests that 
       maxOpenInput.value = st.maxOpenTrades || 1;
       tpInput.value = st.tpPercent;
       slInput.value = st.slPercent;
+
+      const maxOpenForEdit = Math.max(1, Math.min(20, Number(st.maxOpenTrades) || 1));
+
+      if (Array.isArray(st.entryGaps) && st.entryGaps.length > 1) {
+        gapModeToggle.checked = true;
+        gapSameField.classList.add("hidden");
+        gapRows = [];
+        for (let i = 0; i < maxOpenForEdit - 1; i++) {
+          const g = st.entryGaps[Math.min(i, st.entryGaps.length - 1)] || { value: 1, type: "percent" };
+          gapRows.push({ value: Number(g.value) || 1, type: g.type === "fixed" ? "fixed" : "percent" });
+        }
+      } else {
+        gapModeToggle.checked = false;
+        gapSameField.classList.remove("hidden");
+        const g = (Array.isArray(st.entryGaps) && st.entryGaps[0]) || { value: 1, type: "percent" };
+        gapValueInput.value = Number(g.value) || 1;
+        gapTypeInput.value = g.type === "fixed" ? "fixed" : "percent";
+        gapRows = [];
+      }
+
+      if (Array.isArray(st.tradeSizes) && st.tradeSizes.length > 1) {
+        sizeModeToggle.checked = true;
+        tradeSizeInput.closest(".field").classList.add("hidden");
+        sizeRows = [];
+        for (let i = 0; i < maxOpenForEdit; i++) {
+          sizeRows.push(Number(st.tradeSizes[Math.min(i, st.tradeSizes.length - 1)]) || Number(st.tradeSize) || 100);
+        }
+      } else {
+        sizeModeToggle.checked = false;
+        tradeSizeInput.closest(".field").classList.remove("hidden");
+        sizeRows = [];
+      }
+
+      buildGapRows(); buildSizeRows();
 
       if (st.schedule && Array.isArray(st.schedule.days) && st.schedule.days.length) {
         scheduleToggle.checked = true;
@@ -1144,11 +1329,24 @@ An admin account can view account data strictly to review balance requests that 
       const activeCount = strategiesData.filter((s) => s.enabled === true && s.id !== currentEditId).length;
 
       const tradeSize = Number(tradeSizeInput.value);
-      const maxOpenTrades = Math.max(1, Math.min(10, Number(maxOpenInput.value) || 1));
+      const maxOpenTrades = Math.max(1, Math.min(20, Number(maxOpenInput.value) || 1));
       const tpPercent = Number(tpInput.value);
       const slPercent = Number(slInput.value);
 
       if (tradeSize < 10 || tpPercent <= 0 || slPercent <= 0) {
+        showToast(t("toastInvalidForm"));
+        return;
+      }
+
+      const entryGaps = gapModeToggle.checked
+        ? gapRows.map((g) => ({ value: Number(g.value) || 0.01, type: g.type === "fixed" ? "fixed" : "percent" }))
+        : [{ value: Number(gapValueInput.value) || 1, type: gapTypeInput.value === "fixed" ? "fixed" : "percent" }];
+
+      const tradeSizes = sizeModeToggle.checked
+        ? sizeRows.map((v) => Number(v) || tradeSize)
+        : [tradeSize];
+
+      if (entryGaps.some((g) => g.value <= 0) || tradeSizes.some((v) => v < 10)) {
         showToast(t("toastInvalidForm"));
         return;
       }
@@ -1170,7 +1368,9 @@ An admin account can view account data strictly to review balance requests that 
         symbol: symbolSelect.value,
         side: selectedSide,
         tradeSize,
+        tradeSizes,
         maxOpenTrades,
+        entryGaps,
         tpPercent,
         slPercent,
         schedule,
