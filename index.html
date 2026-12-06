@@ -175,268 +175,7 @@
 
     .admin-badge { background: var(--gold); color: #1a1406; font-size: 0.68rem; font-weight: 700; padding: 2px 7px; border-radius: 5px; }
     .legal-text { font-size: 0.82rem; line-height: 1.7; color: var(--ink-dim); white-space: pre-line; }
-  
-
-    /* Bullion Desk — refined professional terminal theme */
-    :root {
-      --obsidian: #0b1220;
-      --panel: #111c2d;
-      --panel-raised: #172438;
-      --hairline: #293a50;
-      --gold: #c5a46d;
-      --gold-bright: #e0c18a;
-      --ink: #edf2f8;
-      --ink-dim: #9aa9bc;
-      --buy: #35b889;
-      --buy-soft: rgba(53, 184, 137, .13);
-      --sell: #e16f73;
-      --sell-soft: rgba(225, 111, 115, .13);
-      --warn: #d8a85f;
-      --warn-soft: rgba(216, 168, 95, .14);
-    }
-
-    html { color-scheme: dark; scroll-behavior: smooth; }
-    body {
-      background:
-        radial-gradient(ellipse at 50% -18%, rgba(49, 83, 125, .24), transparent 48%),
-        var(--obsidian);
-      color: var(--ink);
-      letter-spacing: .005em;
-      -webkit-font-smoothing: antialiased;
-    }
-    .topbar {
-      background: rgba(17, 28, 45, .94);
-      border-bottom: 1px solid rgba(148, 169, 194, .18);
-      box-shadow: 0 8px 28px rgba(0, 0, 0, .16);
-      backdrop-filter: blur(14px);
-      padding: 14px max(16px, calc((100vw - 1120px) / 2));
-    }
-    .brand { gap: 12px; }
-    .brand-mark {
-      width: 11px; height: 11px; border-radius: 3px;
-      background: linear-gradient(135deg, var(--gold-bright), #a98249);
-      box-shadow: 0 0 18px rgba(197, 164, 109, .28);
-    }
-    .brand-name { font-size: 1.08rem; letter-spacing: -.035em; }
-    .brand-sub { margin-top: 2px; letter-spacing: .035em; }
-    .user-chip {
-      background: #1a2a40;
-      border-color: #344861;
-      color: #c4d0df;
-      border-radius: 999px;
-      padding: 7px 12px;
-    }
-    .ticker-wrap-row {
-      background: rgba(9, 16, 28, .92);
-      border-bottom: 1px solid var(--hairline);
-      padding-inline: max(0px, calc((100vw - 1120px) / 2));
-    }
-    .ticker-wrap { background: transparent; padding-block: 11px; }
-    .ticker-item { padding-inline: 18px; }
-    .ticker-sym { color: #9eafc4; font-weight: 600; letter-spacing: .035em; }
-    .ticker-price { color: #f1f5fa; }
-    .ticker-more-btn {
-      color: #c2cfde; border-color: #344861; background: #142238;
-      padding: 7px 14px; transition: .18s ease;
-    }
-    .ticker-more-btn:hover, .lang-btn:hover { border-color: var(--gold); color: var(--gold-bright); }
-    .markets-menu {
-      background: #101b2c;
-      border-bottom-color: var(--hairline);
-      padding-inline: max(16px, calc((100vw - 1080px) / 2));
-    }
-    .container { max-width: 1080px; padding: 26px 20px 40px; }
-    .panel {
-      background: linear-gradient(145deg, rgba(20, 33, 52, .98), rgba(15, 26, 42, .98));
-      border: 1px solid rgba(119, 145, 175, .2);
-      border-radius: 15px;
-      padding: 20px;
-      margin-bottom: 16px;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, .13);
-    }
-    .panel-accent {
-      border-inline-start: 3px solid var(--gold);
-      background: linear-gradient(120deg, rgba(36, 48, 65, .98), rgba(16, 28, 45, .98));
-    }
-    html[dir="rtl"] .panel-accent { border-right: 3px solid var(--gold); }
-    .panel-title {
-      font-size: .98rem;
-      letter-spacing: -.015em;
-      margin-bottom: 16px;
-    }
-    .panel-title small { color: #9cacc0; }
-    .balance-figure {
-      font-size: clamp(1.9rem, 4vw, 2.35rem);
-      letter-spacing: -.045em;
-      color: #f4f6fa;
-    }
-    .balance-unit { color: #a7b5c7; }
-    .quota-text { color: #9cacc0; }
-    .btn {
-      border-radius: 9px;
-      padding: 10px 16px;
-      font-weight: 650;
-      letter-spacing: .005em;
-      transition: transform .16s ease, filter .16s ease, border-color .16s ease, box-shadow .16s ease;
-    }
-    .btn:hover:not(:disabled) { transform: translateY(-1px); }
-    .btn-gold {
-      background: linear-gradient(135deg, #d7bb88, #b99259);
-      color: #17202d;
-      box-shadow: 0 5px 14px rgba(185, 146, 89, .16);
-    }
-    .btn-outline, .btn-ghost {
-      background: rgba(27, 43, 64, .65);
-      color: #d5deea;
-      border: 1px solid #3a4d65;
-    }
-    .btn-outline:hover:not(:disabled), .btn-ghost:hover:not(:disabled) {
-      border-color: var(--gold);
-      color: var(--gold-bright);
-    }
-    .btn-buy { background: linear-gradient(135deg, #3fc69a, #269b76); color: #071b17; }
-    .btn-sell { background: linear-gradient(135deg, #e77b7e, #c95762); color: #fff; }
-    .field { gap: 7px; margin-bottom: 14px; }
-    .field label { color: #b0bdcd; font-size: .78rem; font-weight: 550; }
-    select, input[type="number"], input[type="time"] {
-      min-height: 43px;
-      background: #0d192a;
-      color: #edf2f8;
-      border: 1px solid #344861;
-      border-radius: 9px;
-      padding: 11px 12px;
-      transition: border-color .16s ease, box-shadow .16s ease, background .16s ease;
-    }
-    select:hover, input[type="number"]:hover, input[type="time"]:hover { border-color: #526a86; }
-    select:focus, input:focus {
-      border-color: var(--gold);
-      box-shadow: 0 0 0 3px rgba(197, 164, 109, .13);
-      outline: none;
-    }
-    .form-grid { gap: 14px; }
-    .side-toggle { gap: 10px; }
-    .side-btn {
-      border-radius: 9px;
-      padding: 12px;
-      background: #142238;
-      border-color: #344861;
-      color: #aab8c9;
-      transition: .16s ease;
-    }
-    .side-btn.on-buy { background: var(--buy-soft); border-color: var(--buy); color: #5bd2a7; }
-    .side-btn.on-sell { background: var(--sell-soft); border-color: var(--sell); color: #f08b8e; }
-    .day-chip {
-      border-radius: 8px;
-      background: #142238;
-      border-color: #344861;
-      color: #aab8c9;
-      transition: .16s ease;
-    }
-    .day-chip:hover { border-color: var(--gold); }
-    .day-chip.on { background: var(--gold); color: #17202d; border-color: var(--gold); font-weight: 700; }
-    .switch .slider { background: #26374d; border-color: #40536b; }
-    .switch .slider::before { background: #a7b5c7; }
-    input:checked + .slider { background: var(--buy-soft); border-color: var(--buy); }
-    input:checked + .slider::before { background: var(--buy); }
-    .row-list .row { padding: 14px 2px; border-bottom-color: rgba(119, 145, 175, .18); }
-    .row-title { color: #edf2f8; }
-    .row-sub, .empty-note { color: #9cacc0; }
-    .strategy-group-head { color: #b1bdcc; border-bottom-color: #344861; }
-    .tag { border-radius: 999px; padding: 4px 9px; }
-    .modal-backdrop { background: rgba(3, 8, 16, .78); backdrop-filter: blur(5px); }
-    .modal-box {
-      background: #142238;
-      border: 1px solid #3a4e67;
-      border-radius: 16px;
-      box-shadow: 0 24px 70px rgba(0, 0, 0, .42);
-      padding: 22px;
-    }
-    .modal-title { color: #f1f4f8; }
-    .modal-text, .legal-text { color: #b0bdcd; }
-    .toast {
-      background: #1b2b40;
-      border: 1px solid #435a75;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, .28);
-    }
-    .lang-btn {
-      background: #17263b;
-      color: #c3cfdd;
-      border-color: #344861;
-      border-radius: 8px;
-      padding: 7px 11px;
-    }
-    .footer-links a { color: #aab8c9; }
-    .footer-links a:hover { color: var(--gold-bright); }
-    button:focus-visible, a:focus-visible, .collapsible-header:focus-visible {
-      outline: 2px solid var(--gold-bright);
-      outline-offset: 3px;
-    }
-
-    @media (min-width: 760px) {
-      .container { padding-top: 30px; }
-      .panel { padding: 23px; margin-bottom: 18px; }
-      #adminPanel, .container > section { border-radius: 16px; }
-    }
-    @media (max-width: 600px) {
-      .topbar { padding: 12px 13px; }
-      .auth-box { gap: 5px; }
-      .user-chip { max-width: 112px; }
-      .container { padding: 15px 12px 30px; }
-      .panel { padding: 16px; border-radius: 13px; }
-      .panel-title { margin-bottom: 13px; }
-      .form-grid { gap: 10px; }
-      .btn { padding: 9px 12px; }
-      .ticker-item { padding-inline: 12px; }
-    }
-
-
-    /* High-contrast exchange-style direction selector */
-    .side-toggle { gap: 12px; }
-    .side-btn {
-      min-height: 54px;
-      border: 2px solid #53647a !important;
-      background: #172438 !important;
-      color: #e7edf5 !important;
-      font-size: .9rem;
-      font-weight: 800;
-      letter-spacing: .015em;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
-      transition: background .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease;
-    }
-    .side-btn:hover { transform: translateY(-1px); filter: brightness(1.08); }
-    .side-btn.on-buy {
-      background: linear-gradient(135deg, #19d492, #079b68) !important;
-      border-color: #20e6a0 !important;
-      color: #041b12 !important;
-      box-shadow: 0 0 0 2px rgba(25,212,146,.18), 0 7px 22px rgba(7,190,128,.25), inset 0 1px 0 rgba(255,255,255,.28);
-    }
-    .side-btn.on-sell {
-      background: linear-gradient(135deg, #ff5964, #d91f3b) !important;
-      border-color: #ff7780 !important;
-      color: #fff !important;
-      box-shadow: 0 0 0 2px rgba(255,75,91,.18), 0 7px 22px rgba(225,35,61,.25), inset 0 1px 0 rgba(255,255,255,.25);
-    }
-    .side-explainer {
-      margin-top: 10px;
-      padding: 10px 12px;
-      border: 1px solid #344861;
-      border-radius: 9px;
-      background: rgba(8, 17, 30, .72);
-      color: #c3cfdd;
-      font-size: .78rem;
-      line-height: 1.8;
-    }
-    .side-explainer-en, .side-explainer-ur { display: block; }
-    .side-explainer-ur { color: #d4deea; }
-    html[dir="ltr"] .side-explainer-ur { display: none; }
-    html[dir="rtl"] .side-explainer-en { display: none; }
-    .side-explainer strong:first-child { color: #28d99a; }
-    .side-explainer-ur strong:first-child { color: #28d99a; }
-    @media (max-width: 420px) {
-      .side-btn { min-height: 52px; padding: 10px 6px; font-size: .78rem; }
-      .side-toggle { gap: 8px; }
-    }
-\n  </style>
+  </style>
 </head>
 <body>
 
@@ -518,12 +257,8 @@
       <div class="field">
         <label id="labelDirection">Direction</label>
         <div class="side-toggle">
-          <button type="button" id="buySideBtn" class="side-btn on-buy" aria-pressed="true">🟢 BUY / LONG</button>
-          <button type="button" id="sellSideBtn" class="side-btn" aria-pressed="false">🔴 SELL / SHORT</button>
-        </div>
-        <div class="side-explainer" aria-live="polite">
-          <span class="side-explainer-en"><strong>LONG:</strong> You expect the price to rise. <strong>SHORT:</strong> You expect the price to fall.</span>
-          <span class="side-explainer-ur"><strong>لانگ:</strong> قیمت بڑھنے پر منافع کی توقع۔ <strong>شارٹ:</strong> قیمت گرنے پر منافع کی توقع۔</span>
+          <button type="button" id="buySideBtn" class="side-btn on-buy">BUY / LONG</button>
+          <button type="button" id="sellSideBtn" class="side-btn">SELL / SHORT</button>
         </div>
       </div>
 
@@ -1327,13 +1062,13 @@ An admin account can view account data strictly to review balance requests that 
 
     buySideBtn.addEventListener("click", () => {
       selectedSide = "long";
-      buySideBtn.classList.add("on-buy");\n      buySideBtn.setAttribute("aria-pressed", "true");
-      sellSideBtn.classList.remove("on-sell");\n      sellSideBtn.setAttribute("aria-pressed", "false");
+      buySideBtn.classList.add("on-buy");
+      sellSideBtn.classList.remove("on-sell");
     });
     sellSideBtn.addEventListener("click", () => {
       selectedSide = "short";
-      sellSideBtn.classList.add("on-sell");\n      sellSideBtn.setAttribute("aria-pressed", "true");
-      buySideBtn.classList.remove("on-buy");\n      buySideBtn.setAttribute("aria-pressed", "false");
+      sellSideBtn.classList.add("on-sell");
+      buySideBtn.classList.remove("on-buy");
     });
 
     const marketsToggleBtn = document.getElementById("marketsToggleBtn");
