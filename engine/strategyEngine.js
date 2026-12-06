@@ -45,6 +45,24 @@ function getSizeForEntry(strategy, entryIndex) {
   return Number(sizes[idx]) || fallback;
 }
 
+// strategy.firstEntryTrigger (optional): { enabled, price, direction }.
+//   direction "below" -> the 1st entry only opens once currentPrice has
+//   fallen to this price or lower. direction "above" -> only once it has
+//   risen to this price or higher. If missing/disabled, the 1st entry
+//   opens immediately (the old behaviour) as soon as schedule/balance
+//   allow it. This only ever gates the very first entry of a strategy —
+//   once it has opened, later grid entries are governed purely by
+//   entryGaps, as before.
+function firstEntryConditionMet(strategy, currentPrice) {
+  const trig = strategy.firstEntryTrigger;
+  if (!trig || !trig.enabled) return true;
+
+  const triggerPrice = Number(trig.price);
+  if (!Number.isFinite(triggerPrice)) return true; // misconfigured -> don't block forever
+
+  return trig.direction === "below" ? currentPrice <= triggerPrice : currentPrice >= triggerPrice;
+}
+
 // Is the market far enough past the last entry, in the adverse direction,
 // to allow the next grid entry? (Long -> price must have dropped by the
 // gap; Short -> price must have risen by the gap.)
@@ -129,9 +147,12 @@ async function runSingleStrategy(userId, strategy, currentPrice, context = {}) {
     const lastEntry = nextOpenTrades[existingCount - 1];
     const gap = getGapForNextEntry(strategy, existingCount);
     gapOk = gapConditionMet(lastEntry, currentPrice, gap);
+  } else {
+    // This is the strategy's very first entry: no price gap applies, but
+    // an optional firstEntryTrigger can still hold it back until price
+    // reaches a level the user chose.
+    gapOk = firstEntryConditionMet(strategy, currentPrice);
   }
-  // existingCount === 0 -> this is the strategy's very first entry, no gap
-  // check needed; it opens as soon as schedule/balance allow it.
 
   if (allowNewEntries && gapOk && existingCount < maxOpenTrades && currentPrice > 0) {
     const tradeSize = getSizeForEntry(strategy, existingCount);
@@ -172,4 +193,4 @@ async function runSingleStrategy(userId, strategy, currentPrice, context = {}) {
   return { balance: nextBalance, openTrades: nextOpenTrades, closedTrades };
 }
 
-module.exports = { runSingleStrategy, getGapForNextEntry, getSizeForEntry, gapConditionMet };
+module.exports = { runSingleStrategy, getGapForNextEntry, getSizeForEntry, gapConditionMet, firstEntryConditionMet };
