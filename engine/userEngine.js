@@ -45,9 +45,9 @@ async function collectNeededSymbols(userDocs) {
   return Array.from(needed);
 }
 
-// A strategy's state used to store a single `openTrade` (object or null).
-// It now stores `openTrades` (an array). This reads either shape so old
-// data keeps working without a manual migration step.
+// A strategy's own "state" used to store a single `openTrade` (object or
+// null). It now stores `openTrades` (an array). This reads either shape so
+// old data keeps working without a manual migration step.
 function readOpenTrades(existingState) {
   if (Array.isArray(existingState.openTrades)) return existingState.openTrades;
   if (existingState.openTrade) return [existingState.openTrade];
@@ -86,6 +86,12 @@ async function processUserStrategies(userId, userDocData, prices, runSingleStrat
     const result = await runSingleStrategy(userId, strategy, currentPrice, {
       balance: runningBalance,
       openTrades: readOpenTrades(existingState),
+      // Once a strategy's very first entry has ever opened, its
+      // firstEntryTrigger (the "wait for this price to start" gate) is
+      // retired for good — it never re-applies after a later close and
+      // re-entry, even if every trade closes and the count drops back to
+      // zero. See engine/strategyEngine.js.
+      firstEntryDone: existingState.firstEntryDone === true,
       allowNewEntries: isWithinSchedule(strategy, now),
       onSaveStrategyState
     });
