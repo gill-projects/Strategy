@@ -242,6 +242,41 @@
         </div>
       </div>
 
+      <div class="panel" style="background:var(--panel-raised); margin-bottom:12px;">
+        <div class="panel-title" style="margin-bottom:8px;"><span id="labelFirstEntryTitle">1st entry start condition</span></div>
+        <div class="toggle-row">
+          <label id="labelFirstEntryToggle">Wait for a price, instead of starting right away</label>
+          <label class="switch"><input type="checkbox" id="firstEntryToggle" /><span class="slider"></span></label>
+        </div>
+        <div id="firstEntryFields" class="hidden">
+          <div class="row-sub mono" id="livePriceReadout" style="margin:4px 0 10px;"></div>
+          <div class="form-grid">
+            <div class="field">
+              <label id="labelFirstEntryMode">Set by</label>
+              <select id="firstEntryModeInput">
+                <option value="price" id="optFirstEntryPrice">Exact price ($)</option>
+                <option value="percent" id="optFirstEntryPercent">% away from current price</option>
+              </select>
+            </div>
+            <div class="field">
+              <label id="labelFirstEntryDirection">Condition</label>
+              <select id="firstEntryDirectionInput">
+                <option value="below" id="optFirstEntryBelow">Price falls to/below this</option>
+                <option value="above" id="optFirstEntryAbove">Price rises to/above this</option>
+              </select>
+            </div>
+            <div class="field" id="firstEntryPriceField">
+              <label id="labelFirstEntryPrice">Target price ($)</label>
+              <input type="number" id="firstEntryPriceInput" min="0.00000001" step="any" />
+            </div>
+            <div class="field hidden" id="firstEntryPercentField">
+              <label id="labelFirstEntryPercent">% away</label>
+              <input type="number" id="firstEntryPercentInput" value="1" min="0.01" step="0.01" />
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="form-grid">
         <div class="field">
           <label id="labelTradeSize">Trade size (USDT)</label>
@@ -477,6 +512,19 @@
         maxOpen: "Max open trades",
         tp: "Take profit (%)",
         sl: "Stop loss (%)",
+        firstEntryTitle: "1st entry start condition",
+        firstEntryToggle: "Wait for a price, instead of starting right away",
+        firstEntryMode: "Set by",
+        optFirstEntryPrice: "Exact price ($)",
+        optFirstEntryPercent: "% away from current price",
+        firstEntryDirection: "Condition",
+        optFirstEntryBelow: "Price falls to/below this",
+        optFirstEntryAbove: "Price rises to/above this",
+        firstEntryPrice: "Target price ($)",
+        firstEntryPercent: "% away",
+        livePriceLabel: (sym, price) => `Current ${sym} price: $${price}`,
+        livePriceUnknown: "Current price not available yet — try again in a moment.",
+        toastNoLivePrice: "Live price isn't loaded yet for this asset — wait a moment and try again.",
         gridTitle: "Grid entries",
         gapModeToggle: "Different gap per entry",
         gapValue: "Gap before next entry",
@@ -580,6 +628,19 @@ An admin account can view account data strictly to review balance requests that 
         maxOpen: "زیادہ سے زیادہ اوپن ٹریڈز",
         tp: "ٹیک پرافٹ (%)",
         sl: "اسٹاپ لاس (%)",
+        firstEntryTitle: "پہلی اینٹری شروع کرنے کی شرط",
+        firstEntryToggle: "فوراً شروع کرنے کے بجائے کسی خاص قیمت کا انتظار کریں",
+        firstEntryMode: "کس بنیاد پر",
+        optFirstEntryPrice: "مخصوص قیمت ($)",
+        optFirstEntryPercent: "موجودہ قیمت سے % فاصلہ",
+        firstEntryDirection: "شرط",
+        optFirstEntryBelow: "قیمت گر کر اس تک یا نیچے آئے",
+        optFirstEntryAbove: "قیمت بڑھ کر اس تک یا اوپر جائے",
+        firstEntryPrice: "ہدف قیمت ($)",
+        firstEntryPercent: "% فاصلہ",
+        livePriceLabel: (sym, price) => `موجودہ ${sym} قیمت: $${price}`,
+        livePriceUnknown: "موجودہ قیمت ابھی دستیاب نہیں — تھوڑی دیر بعد دوبارہ کوشش کریں۔",
+        toastNoLivePrice: "اس ایسٹ کی لائیو قیمت ابھی لوڈ نہیں ہوئی — تھوڑی دیر بعد دوبارہ کوشش کریں۔",
         gridTitle: "گرڈ اینٹریز",
         gapModeToggle: "ہر اینٹری کا گیپ الگ رکھیں",
         gapValue: "اگلی اینٹری سے پہلے گیپ",
@@ -685,6 +746,17 @@ An admin account can view account data strictly to review balance requests that 
       document.getElementById("labelMaxOpen").textContent = t("maxOpen");
       document.getElementById("labelTp").textContent = t("tp");
       document.getElementById("labelSl").textContent = t("sl");
+      document.getElementById("labelFirstEntryTitle").textContent = t("firstEntryTitle");
+      document.getElementById("labelFirstEntryToggle").textContent = t("firstEntryToggle");
+      document.getElementById("labelFirstEntryMode").textContent = t("firstEntryMode");
+      document.getElementById("optFirstEntryPrice").textContent = t("optFirstEntryPrice");
+      document.getElementById("optFirstEntryPercent").textContent = t("optFirstEntryPercent");
+      document.getElementById("labelFirstEntryDirection").textContent = t("firstEntryDirection");
+      document.getElementById("optFirstEntryBelow").textContent = t("optFirstEntryBelow");
+      document.getElementById("optFirstEntryAbove").textContent = t("optFirstEntryAbove");
+      document.getElementById("labelFirstEntryPrice").textContent = t("firstEntryPrice");
+      document.getElementById("labelFirstEntryPercent").textContent = t("firstEntryPercent");
+      updateLivePriceReadout();
       document.getElementById("labelGridTitle").textContent = t("gridTitle");
       document.getElementById("labelGapModeToggle").textContent = t("gapModeToggle");
       document.getElementById("labelGapValue").textContent = t("gapValue");
@@ -761,6 +833,7 @@ An admin account can view account data strictly to review balance requests that 
     let selectedDays = new Set();
     let gapRows = [];   // per-entry gap overrides: [{ value, type }], index 0 = gap before entry 2
     let sizeRows = [];  // per-entry size overrides: [number], index 0 = entry 1's size
+    let livePrices = {}; // { symbol: price }, kept current from the public goldBot/livePrices doc
     let pendingDeleteId = null;
     let currentEditId = null;
     let lastSeenBalanceResultAt = 0;
@@ -786,6 +859,15 @@ An admin account can view account data strictly to review balance requests that 
     const maxOpenInput = document.getElementById("maxOpenInput");
     const tpInput = document.getElementById("tpInput");
     const slInput = document.getElementById("slInput");
+    const firstEntryToggle = document.getElementById("firstEntryToggle");
+    const firstEntryFields = document.getElementById("firstEntryFields");
+    const firstEntryModeInput = document.getElementById("firstEntryModeInput");
+    const firstEntryDirectionInput = document.getElementById("firstEntryDirectionInput");
+    const firstEntryPriceField = document.getElementById("firstEntryPriceField");
+    const firstEntryPriceInput = document.getElementById("firstEntryPriceInput");
+    const firstEntryPercentField = document.getElementById("firstEntryPercentField");
+    const firstEntryPercentInput = document.getElementById("firstEntryPercentInput");
+    const livePriceReadout = document.getElementById("livePriceReadout");
     const gapModeToggle = document.getElementById("gapModeToggle");
     const gapSameField = document.getElementById("gapSameField");
     const gapValueInput = document.getElementById("gapValueInput");
@@ -828,6 +910,33 @@ An admin account can view account data strictly to review balance requests that 
       const num = Number(n);
       return Number.isFinite(num) ? num.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }) : "--";
     }
+
+    function updateLivePriceReadout() {
+      const sym = symbolSelect.value;
+      const price = livePrices[sym];
+      livePriceReadout.textContent = Number.isFinite(price) ? t("livePriceLabel", sym, fmt(price, 4)) : t("livePriceUnknown");
+    }
+
+    // goldBot/livePrices is a public, non-user-specific cache the backend
+    // writes on every run (see services/firestoreService.js cacheLivePrices).
+    // No auth needed to read it.
+    onSnapshot(doc(db, "goldBot", "livePrices"), (snap) => {
+      const data = snap.data();
+      livePrices = (data && data.prices) || {};
+      updateLivePriceReadout();
+    });
+
+    symbolSelect.addEventListener("change", updateLivePriceReadout);
+
+    firstEntryToggle.addEventListener("change", () => {
+      firstEntryFields.classList.toggle("hidden", !firstEntryToggle.checked);
+      if (firstEntryToggle.checked) updateLivePriceReadout();
+    });
+    firstEntryModeInput.addEventListener("change", () => {
+      const isPercent = firstEntryModeInput.value === "percent";
+      firstEntryPriceField.classList.toggle("hidden", isPercent);
+      firstEntryPercentField.classList.toggle("hidden", !isPercent);
+    });
 
     function buildDayGrid() {
       dayGrid.innerHTML = DAY_NAMES[lang]
@@ -1081,7 +1190,11 @@ An admin account can view account data strictly to review balance requests that 
         ? gaps.map((g) => `${g.value}${g.type === "fixed" ? "$" : "%"}`).join(",")
         : null;
       const sizeText = sizes && sizes.length > 1 ? sizes.join(",") : null;
-      return { gapText, sizeText };
+      const trig = st.firstEntryTrigger;
+      const startText = trig && trig.enabled
+        ? `${trig.direction === "above" ? "\u2265" : "\u2264"} $${fmt(trig.price, 4)}`
+        : null;
+      return { gapText, sizeText, startText };
     }
 
     function renderStrategies() {
@@ -1098,7 +1211,7 @@ An admin account can view account data strictly to review balance requests that 
         const schedText = scheduleSummary(st.schedule);
         const openCount = (openTradesByStrategy[st.id] || []).length;
         const hasOpen = openCount > 0;
-        const { gapText, sizeText } = entrySummary(st);
+        const { gapText, sizeText, startText } = entrySummary(st);
         return `
           <div class="row">
             <div class="row-main">
@@ -1108,6 +1221,7 @@ An admin account can view account data strictly to review balance requests that 
                 ${hasOpen ? `<span class="tag tag-warn">${openCount} open</span>` : ""}
               </div>
               <div class="row-sub mono">Size ${sizeText || st.tradeSize} · Max ${st.maxOpenTrades || 1} · TP ${st.tpPercent}% · SL ${st.slPercent}%${gapText ? ` · Gap ${gapText}` : ""}</div>
+              ${startText ? `<div class="row-sub mono">Starts at ${startText}</div>` : ""}
               ${schedText ? `<div class="row-sub">${schedText}</div>` : ""}
             </div>
             <div class="row-actions">
@@ -1244,6 +1358,10 @@ An admin account can view account data strictly to review balance requests that 
       buySideBtn.classList.add("on-buy"); sellSideBtn.classList.remove("on-sell");
       tradeSizeInput.value = 100; maxOpenInput.value = 1; tpInput.value = 0.5; slInput.value = 0.5;
       tradeSizeInput.closest(".field").classList.remove("hidden");
+      firstEntryToggle.checked = false; firstEntryFields.classList.add("hidden");
+      firstEntryModeInput.value = "price"; firstEntryDirectionInput.value = "below";
+      firstEntryPriceInput.value = ""; firstEntryPercentInput.value = 1;
+      firstEntryPriceField.classList.remove("hidden"); firstEntryPercentField.classList.add("hidden");
       gapModeToggle.checked = false; gapSameField.classList.remove("hidden");
       gapValueInput.value = 1; gapTypeInput.value = "percent";
       sizeModeToggle.checked = false;
@@ -1268,6 +1386,31 @@ An admin account can view account data strictly to review balance requests that 
       slInput.value = st.slPercent;
 
       const maxOpenForEdit = Math.max(1, Math.min(20, Number(st.maxOpenTrades) || 1));
+
+      const trig = st.firstEntryTrigger;
+      if (trig && trig.enabled) {
+        firstEntryToggle.checked = true;
+        firstEntryFields.classList.remove("hidden");
+        firstEntryDirectionInput.value = trig.direction === "above" ? "above" : "below";
+        if (trig.mode === "percent" && Number.isFinite(Number(trig.percent))) {
+          firstEntryModeInput.value = "percent";
+          firstEntryPercentInput.value = Number(trig.percent);
+          firstEntryPriceField.classList.add("hidden");
+          firstEntryPercentField.classList.remove("hidden");
+        } else {
+          firstEntryModeInput.value = "price";
+          firstEntryPriceInput.value = Number(trig.price) || "";
+          firstEntryPriceField.classList.remove("hidden");
+          firstEntryPercentField.classList.add("hidden");
+        }
+      } else {
+        firstEntryToggle.checked = false;
+        firstEntryFields.classList.add("hidden");
+        firstEntryModeInput.value = "price"; firstEntryDirectionInput.value = "below";
+        firstEntryPriceInput.value = ""; firstEntryPercentInput.value = 1;
+        firstEntryPriceField.classList.remove("hidden"); firstEntryPercentField.classList.add("hidden");
+      }
+      updateLivePriceReadout();
 
       if (Array.isArray(st.entryGaps) && st.entryGaps.length > 1) {
         gapModeToggle.checked = true;
@@ -1353,6 +1496,35 @@ An admin account can view account data strictly to review balance requests that 
         return;
       }
 
+      let firstEntryTrigger = null;
+      if (firstEntryToggle.checked) {
+        const direction = firstEntryDirectionInput.value === "above" ? "above" : "below";
+
+        if (firstEntryModeInput.value === "percent") {
+          const pct = Number(firstEntryPercentInput.value);
+          const basePrice = livePrices[symbolSelect.value];
+
+          if (!Number.isFinite(pct) || pct <= 0) {
+            showToast(t("toastInvalidForm"));
+            return;
+          }
+          if (!Number.isFinite(basePrice)) {
+            showToast(t("toastNoLivePrice"));
+            return;
+          }
+
+          const price = direction === "below" ? basePrice * (1 - pct / 100) : basePrice * (1 + pct / 100);
+          firstEntryTrigger = { enabled: true, mode: "percent", percent: pct, price, direction };
+        } else {
+          const price = Number(firstEntryPriceInput.value);
+          if (!Number.isFinite(price) || price <= 0) {
+            showToast(t("toastInvalidForm"));
+            return;
+          }
+          firstEntryTrigger = { enabled: true, mode: "price", price, direction };
+        }
+      }
+
       let schedule = null;
       if (scheduleToggle.checked && selectedDays.size > 0) {
         schedule = {
@@ -1373,6 +1545,7 @@ An admin account can view account data strictly to review balance requests that 
         tradeSizes,
         maxOpenTrades,
         entryGaps,
+        firstEntryTrigger,
         tpPercent,
         slPercent,
         schedule,
