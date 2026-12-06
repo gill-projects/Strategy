@@ -96,6 +96,7 @@ async function runSingleStrategy(userId, strategy, currentPrice, context = {}) {
   const {
     balance = 0,
     openTrades = [],
+    firstEntryDone = false,
     onSaveStrategyState = null,
     allowNewEntries = true
   } = context;
@@ -147,17 +148,27 @@ async function runSingleStrategy(userId, strategy, currentPrice, context = {}) {
     const lastEntry = nextOpenTrades[existingCount - 1];
     const gap = getGapForNextEntry(strategy, existingCount);
     gapOk = gapConditionMet(lastEntry, currentPrice, gap);
-  } else {
-    // This is the strategy's very first entry: no price gap applies, but
-    // an optional firstEntryTrigger can still hold it back until price
-    // reaches a level the user chose.
+  } else if (!firstEntryDone) {
+    // This strategy has never opened a single entry yet: no price gap
+    // applies, but an optional firstEntryTrigger can still hold it back
+    // until price reaches a level the user chose. Once that has happened
+    // ONE time ever (firstEntryDone becomes true below), this check is
+    // retired for the rest of the strategy's life — every later re-entry
+    // (after a full close) opens immediately wherever price is, instead
+    // of waiting for that original start price again.
     gapOk = firstEntryConditionMet(strategy, currentPrice);
   }
+  // existingCount === 0 && firstEntryDone === true -> gapOk stays true:
+  // this is a re-entry after a prior full close, open right away.
+
+  let nextFirstEntryDone = firstEntryDone;
 
   if (allowNewEntries && gapOk && existingCount < maxOpenTrades && currentPrice > 0) {
     const tradeSize = getSizeForEntry(strategy, existingCount);
 
     if (nextBalance >= tradeSize) {
+      if (existingCount === 0) nextFirstEntryDone = true;
+
       const tpPrice =
         side === "long" ? currentPrice * (1 + tpPercent / 100) : currentPrice * (1 - tpPercent / 100);
       const slPrice =
@@ -186,11 +197,12 @@ async function runSingleStrategy(userId, strategy, currentPrice, context = {}) {
       strategyId,
       balance: nextBalance,
       openTrades: nextOpenTrades,
-      closedTrades
+      closedTrades,
+      firstEntryDone: nextFirstEntryDone
     });
   }
 
-  return { balance: nextBalance, openTrades: nextOpenTrades, closedTrades };
+  return { balance: nextBalance, openTrades: nextOpenTrades, closedTrades, firstEntryDone: nextFirstEntryDone };
 }
 
 module.exports = { runSingleStrategy, getGapForNextEntry, getSizeForEntry, gapConditionMet, firstEntryConditionMet };
