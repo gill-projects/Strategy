@@ -389,7 +389,54 @@
       .ticker-item { padding-inline: 12px; }
     }
 
-  </style>
+
+    /* High-contrast exchange-style direction selector */
+    .side-toggle { gap: 12px; }
+    .side-btn {
+      min-height: 54px;
+      border: 2px solid #53647a !important;
+      background: #172438 !important;
+      color: #e7edf5 !important;
+      font-size: .9rem;
+      font-weight: 800;
+      letter-spacing: .015em;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
+      transition: background .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+    }
+    .side-btn:hover { transform: translateY(-1px); filter: brightness(1.08); }
+    .side-btn.on-buy {
+      background: linear-gradient(135deg, #19d492, #079b68) !important;
+      border-color: #20e6a0 !important;
+      color: #041b12 !important;
+      box-shadow: 0 0 0 2px rgba(25,212,146,.18), 0 7px 22px rgba(7,190,128,.25), inset 0 1px 0 rgba(255,255,255,.28);
+    }
+    .side-btn.on-sell {
+      background: linear-gradient(135deg, #ff5964, #d91f3b) !important;
+      border-color: #ff7780 !important;
+      color: #fff !important;
+      box-shadow: 0 0 0 2px rgba(255,75,91,.18), 0 7px 22px rgba(225,35,61,.25), inset 0 1px 0 rgba(255,255,255,.25);
+    }
+    .side-explainer {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border: 1px solid #344861;
+      border-radius: 9px;
+      background: rgba(8, 17, 30, .72);
+      color: #c3cfdd;
+      font-size: .78rem;
+      line-height: 1.8;
+    }
+    .side-explainer-en, .side-explainer-ur { display: block; }
+    .side-explainer-ur { color: #d4deea; }
+    html[dir="ltr"] .side-explainer-ur { display: none; }
+    html[dir="rtl"] .side-explainer-en { display: none; }
+    .side-explainer strong:first-child { color: #28d99a; }
+    .side-explainer-ur strong:first-child { color: #28d99a; }
+    @media (max-width: 420px) {
+      .side-btn { min-height: 52px; padding: 10px 6px; font-size: .78rem; }
+      .side-toggle { gap: 8px; }
+    }
+\n  </style>
 </head>
 <body>
 
@@ -471,8 +518,12 @@
       <div class="field">
         <label id="labelDirection">Direction</label>
         <div class="side-toggle">
-          <button type="button" id="buySideBtn" class="side-btn on-buy">BUY / LONG</button>
-          <button type="button" id="sellSideBtn" class="side-btn">SELL / SHORT</button>
+          <button type="button" id="buySideBtn" class="side-btn on-buy" aria-pressed="true">🟢 BUY / LONG</button>
+          <button type="button" id="sellSideBtn" class="side-btn" aria-pressed="false">🔴 SELL / SHORT</button>
+        </div>
+        <div class="side-explainer" aria-live="polite">
+          <span class="side-explainer-en"><strong>LONG:</strong> You expect the price to rise. <strong>SHORT:</strong> You expect the price to fall.</span>
+          <span class="side-explainer-ur"><strong>لانگ:</strong> قیمت بڑھنے پر منافع کی توقع۔ <strong>شارٹ:</strong> قیمت گرنے پر منافع کی توقع۔</span>
         </div>
       </div>
 
@@ -1276,13 +1327,13 @@ An admin account can view account data strictly to review balance requests that 
 
     buySideBtn.addEventListener("click", () => {
       selectedSide = "long";
-      buySideBtn.classList.add("on-buy");
-      sellSideBtn.classList.remove("on-sell");
+      buySideBtn.classList.add("on-buy");\n      buySideBtn.setAttribute("aria-pressed", "true");
+      sellSideBtn.classList.remove("on-sell");\n      sellSideBtn.setAttribute("aria-pressed", "false");
     });
     sellSideBtn.addEventListener("click", () => {
       selectedSide = "short";
-      sellSideBtn.classList.add("on-sell");
-      buySideBtn.classList.remove("on-buy");
+      sellSideBtn.classList.add("on-sell");\n      sellSideBtn.setAttribute("aria-pressed", "true");
+      buySideBtn.classList.remove("on-buy");\n      buySideBtn.setAttribute("aria-pressed", "false");
     });
 
     const marketsToggleBtn = document.getElementById("marketsToggleBtn");
