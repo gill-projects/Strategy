@@ -1,26 +1,29 @@
 // config/tokens.js
-// All tradable symbols are fetched live from Binance's public
-// (no-API-key) endpoint.
+// All tradable symbols are fetched live from CoinGecko's free public
+// (no-API-key) endpoint. Switched away from Binance because Binance
+// blocks requests from many cloud/datacenter IPs (including GitHub
+// Actions runners), which was causing intermittent price-fetch failures,
+// stale cached prices, and skipped order checks.
 //
-// XAU (gold) uses PAXGUSDT — PAX Gold, a Binance-listed token backed
+// XAU (gold) uses PAX Gold (coingeckoId "pax-gold") — a token backed
 // 1-for-1 by a troy ounce of real gold — so its price tracks the real
 // gold price without needing a separate gold API.
 
 const SUPPORTED_TOKENS = {
-  XAU: { source: "binance_public", symbol: "PAXGUSDT" },
+  XAU: { source: "coingecko_public", coingeckoId: "pax-gold" },
 
-  BTCUSDT: { source: "binance_public", symbol: "BTCUSDT" },
-  ETHUSDT: { source: "binance_public", symbol: "ETHUSDT" },
-  SOLUSDT: { source: "binance_public", symbol: "SOLUSDT" },
-  BNBUSDT: { source: "binance_public", symbol: "BNBUSDT" },
-  XRPUSDT: { source: "binance_public", symbol: "XRPUSDT" },
-  AVAXUSDT: { source: "binance_public", symbol: "AVAXUSDT" },
-  LINKUSDT: { source: "binance_public", symbol: "LINKUSDT" },
-  DOTUSDT: { source: "binance_public", symbol: "DOTUSDT" },
-  LTCUSDT: { source: "binance_public", symbol: "LTCUSDT" },
-  ALTUSDT: { source: "binance_public", symbol: "ALTUSDT" },
-  AAVEUSDT: { source: "binance_public", symbol: "AAVEUSDT" },
-  BCHUSDT: { source: "binance_public", symbol: "BCHUSDT" }
+  BTCUSDT: { source: "coingecko_public", coingeckoId: "bitcoin" },
+  ETHUSDT: { source: "coingecko_public", coingeckoId: "ethereum" },
+  SOLUSDT: { source: "coingecko_public", coingeckoId: "solana" },
+  BNBUSDT: { source: "coingecko_public", coingeckoId: "binancecoin" },
+  XRPUSDT: { source: "coingecko_public", coingeckoId: "ripple" },
+  AVAXUSDT: { source: "coingecko_public", coingeckoId: "avalanche-2" },
+  LINKUSDT: { source: "coingecko_public", coingeckoId: "chainlink" },
+  DOTUSDT: { source: "coingecko_public", coingeckoId: "polkadot" },
+  LTCUSDT: { source: "coingecko_public", coingeckoId: "litecoin" },
+  ALTUSDT: { source: "coingecko_public", coingeckoId: "altlayer" },
+  AAVEUSDT: { source: "coingecko_public", coingeckoId: "aave" },
+  BCHUSDT: { source: "coingecko_public", coingeckoId: "bitcoin-cash" }
 };
 
 // A user may run at most this many enabled strategies at the same time.
@@ -35,9 +38,6 @@ const MAX_ALLOWED_BALANCE = 50000;
 
 // A strategy's own "Max Open Trades" is user-set but capped here so nobody
 // can set an absurd number by mistake.
-// Raised from 10 -> 20: grid/martingale-style strategies (repeated entries
-// in the same direction, spaced out by a price gap the user defines) need
-// more room than a normal single/few-entry strategy.
 const MAX_OPEN_TRADES_CAP = 20;
 
 // Per-strategy schedules (optional days/time window) are evaluated in this
