@@ -129,17 +129,39 @@ async function fetchAllUserDocs() {
   return userDocs;
 }
 
-// Persists one strategy's latest balance/open trades/firstEntryDone flag,
-// and logs any trades that closed this tick (a strategy can close more
-// than one at once, if maxOpenTrades > 1).
-async function saveStrategyState({ userId, strategyId, balance, openTrades, closedTrades, firstEntryDone }) {
+// Persists one strategy's latest balance/open trades/firstEntryDone flag
+// (plus cycleHigh and the daily-drop-halt bookkeeping — see
+// engine/strategyEngine.js), and logs any trades that closed this tick (a
+// strategy can close more than one at once, if maxOpenTrades > 1).
+async function saveStrategyState({
+  userId,
+  strategyId,
+  balance,
+  openTrades,
+  closedTrades,
+  firstEntryDone,
+  cycleHigh,
+  dayKey,
+  dayOpenPrice,
+  blockedToday
+}) {
   const userRef = db.collection("userBots").doc(userId);
 
   await userRef.set({ balance }, { merge: true });
   await userRef
     .collection("state")
     .doc(strategyId)
-    .set({ openTrades: openTrades || [], firstEntryDone: firstEntryDone === true }, { merge: true });
+    .set(
+      {
+        openTrades: openTrades || [],
+        firstEntryDone: firstEntryDone === true,
+        cycleHigh: Number.isFinite(cycleHigh) ? cycleHigh : null,
+        dayKey: dayKey || null,
+        dayOpenPrice: Number.isFinite(dayOpenPrice) ? dayOpenPrice : null,
+        blockedToday: blockedToday === true
+      },
+      { merge: true }
+    );
 
   for (const trade of closedTrades || []) {
     await userRef.collection("trades").add(trade);
