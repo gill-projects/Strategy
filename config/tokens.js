@@ -5,12 +5,15 @@
 // Actions runners), which was causing intermittent price-fetch failures,
 // stale cached prices, and skipped order checks.
 //
-// XAU (gold) uses PAX Gold (coingeckoId "pax-gold") — a token backed
-// 1-for-1 by a troy ounce of real gold — so its price tracks the real
-// gold price without needing a separate gold API.
+// XAU (gold) is the one exception: it uses the same real spot-gold feed
+// (api.gold-api.com) as the original single-user gold bot (bot.js),
+// instead of PAX Gold's own token price on CoinGecko — PAX Gold tracks
+// gold closely but can still drift from the real spot price, which was
+// making the two bots show different gold prices. Every other symbol
+// stays on CoinGecko as before.
 
 const SUPPORTED_TOKENS = {
-  XAU: { source: "coingecko_public", coingeckoId: "pax-gold" },
+  XAU: { source: "gold_api", apiSymbol: "XAU" },
 
   BTCUSDT: { source: "coingecko_public", coingeckoId: "bitcoin" },
   ETHUSDT: { source: "coingecko_public", coingeckoId: "ethereum" },
