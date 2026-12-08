@@ -668,13 +668,13 @@
         aboutBody:
 `Bullion Desk is a multi-asset paper-trading strategy terminal. It is a demo/educational tool only — all balances and trades are simulated. No real money, deposits, or withdrawals are ever involved.
 
-Live prices for crypto assets and gold (via PAX Gold, a token backed 1-for-1 by real gold) are read from Binance's public market data. Your strategies run automatically on a schedule in the background.
+Live prices for crypto assets are read from Binance's public market data; gold (XAU) is read from a dedicated real-time spot-gold price feed. Your strategies run automatically on a schedule in the background.
 
 Sign-in uses Google Authentication through Firebase. Your demo balance, strategies, and trade history are private to your account.`,
         privacyBody:
 `We store only what's needed to run your demo strategies: your email (from Google Sign-In), your demo balance, your strategy settings, and your simulated trade history.
 
-We do not sell or share your data with third parties. Live market prices are fetched from Binance's public endpoints and are not personal data.
+We do not sell or share your data with third parties. Live market prices are fetched from Binance's and a gold-price provider's public endpoints and are not personal data.
 
 An admin account can view account data strictly to review balance requests that need manual approval. You may ask to have your account's data removed at any time.`
       },
@@ -795,13 +795,13 @@ An admin account can view account data strictly to review balance requests that 
         aboutBody:
 `بلین ڈیسک ایک ملٹی ایسٹ پیپر ٹریڈنگ اسٹریٹیجی ٹرمینل ہے۔ یہ صرف ایک تعلیمی/ڈیمو ٹول ہے — تمام بیلنس اور ٹریڈز سمولیٹڈ ہیں۔ اس میں کبھی بھی اصل رقم، ڈپازٹ، یا نکاسی شامل نہیں ہوتی۔
 
-کرپٹو اثاثوں اور گولڈ (PAX Gold کے ذریعے، جو اصل گولڈ سے 1-بہ-1 منسلک ٹوکن ہے) کی لائیو قیمتیں Binance کے پبلک ڈیٹا سے لی جاتی ہیں۔ آپ کی حکمت عملیاں پس منظر میں خودکار شیڈول پر چلتی ہیں۔
+کرپٹو اثاثوں کی لائیو قیمتیں Binance کے پبلک ڈیٹا سے لی جاتی ہیں؛ گولڈ (XAU) کی قیمت ایک علیحدہ، حقیقی وقت کی اسپاٹ گولڈ فیڈ سے لی جاتی ہے۔ آپ کی حکمت عملیاں پس منظر میں خودکار شیڈول پر چلتی ہیں۔
 
 سائن ان Firebase کے ذریعے گوگل اتھنٹیکیشن استعمال کرتا ہے۔ آپ کا ڈیمو بیلنس، حکمت عملیاں، اور ٹریڈ ہسٹری صرف آپ کے اکاؤنٹ تک محدود ہیں۔`,
         privacyBody:
 `ہم صرف وہی ڈیٹا محفوظ کرتے ہیں جو آپ کی ڈیمو حکمت عملیاں چلانے کے لیے ضروری ہے: آپ کا ای میل (گوگل سائن اِن سے)، آپ کا ڈیمو بیلنس، آپ کی حکمت عملی کی سیٹنگز، اور آپ کی سمولیٹڈ ٹریڈ ہسٹری۔
 
-ہم آپ کا ڈیٹا کسی تیسرے فریق کو فروخت یا شیئر نہیں کرتے۔ لائیو مارکیٹ قیمتیں Binance کے پبلک اینڈ پوائنٹس سے لی جاتی ہیں اور یہ ذاتی ڈیٹا نہیں ہیں۔
+ہم آپ کا ڈیٹا کسی تیسرے فریق کو فروخت یا شیئر نہیں کرتے۔ لائیو مارکیٹ قیمتیں Binance اور ایک گولڈ پرائس فراہم کنندہ کے پبلک اینڈ پوائنٹس سے لی جاتی ہیں اور یہ ذاتی ڈیٹا نہیں ہیں۔
 
 ایڈمن اکاؤنٹ صرف ان بیلنس درخواستوں کا جائزہ لینے کے لیے اکاؤنٹ ڈیٹا دیکھ سکتا ہے جنہیں دستی منظوری درکار ہو۔ آپ کسی بھی وقت اپنے اکاؤنٹ کا ڈیٹا حذف کرنے کی درخواست کر سکتے ہیں۔`
       }
@@ -1177,7 +1177,7 @@ An admin account can view account data strictly to review balance requests that 
     const marketsToggleArrow = document.getElementById("marketsToggleArrow");
 
     function tickerItemHtml(asset, prices, wrapClass) {
-      const p = prices[asset.binanceSymbol];
+      const p = prices[asset.label];
       const priceText = p != null ? fmt(p, p < 10 ? 4 : 2) : "…";
       return `<span class="${wrapClass}"><span class="ticker-sym">${asset.label}</span><span class="ticker-price mono">${priceText}</span></span>`;
     }
@@ -1191,14 +1191,27 @@ An admin account can view account data strictly to review balance requests that 
 
     let lastTickerPrices = {};
 
+    // XAU is fetched straight from the real spot-gold feed (same one the
+    // backend and bot.js use, api.gold-api.com), not Binance's PAX Gold
+    // token price — otherwise this strip would keep showing a different
+    // gold number than the rest of the app.
+    async function fetchTickerPrice(asset) {
+      if (asset.label === "XAU") {
+        const res = await fetch("https://api.gold-api.com/price/XAU");
+        const data = await res.json();
+        return Number(data.price);
+      }
+      const res = await fetch(`https://data-api.binance.vision/api/v3/ticker/price?symbol=${asset.binanceSymbol}`);
+      const data = await res.json();
+      return Number(data.price);
+    }
+
     async function refreshTicker() {
       const prices = {};
       await Promise.all(TICKER_ASSETS.map(async (asset) => {
         try {
-          const res = await fetch(`https://data-api.binance.vision/api/v3/ticker/price?symbol=${asset.binanceSymbol}`);
-          const data = await res.json();
-          const price = Number(data.price);
-          if (Number.isFinite(price)) prices[asset.binanceSymbol] = price;
+          const price = await fetchTickerPrice(asset);
+          if (Number.isFinite(price)) prices[asset.label] = price;
         } catch {}
       }));
       lastTickerPrices = prices;
