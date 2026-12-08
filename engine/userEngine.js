@@ -54,6 +54,19 @@ function readOpenTrades(existingState) {
   return [];
 }
 
+// cycleHigh / dayKey / dayOpenPrice / blockedToday are new fields (see
+// strategyEngine.js): firstEntryTrigger's cycleHighDrop mode and
+// dailyDropHalt. Reading them with sensible defaults means a strategy
+// that has never used either feature keeps working exactly as before.
+function readDailyAndCycleState(existingState) {
+  return {
+    cycleHigh: Number.isFinite(existingState.cycleHigh) ? existingState.cycleHigh : null,
+    dayKey: existingState.dayKey || null,
+    dayOpenPrice: Number.isFinite(existingState.dayOpenPrice) ? existingState.dayOpenPrice : null,
+    blockedToday: existingState.blockedToday === true
+  };
+}
+
 // Runs every enabled strategy (up to MAX_ACTIVE_STRATEGIES_PER_USER) for one user.
 // A single shared balance is used across that user's strategies, so a trade
 // opened by strategy #1 reduces the funds available to strategy #2 in the
@@ -93,6 +106,8 @@ async function processUserStrategies(userId, userDocData, prices, runSingleStrat
       // zero. See engine/strategyEngine.js.
       firstEntryDone: existingState.firstEntryDone === true,
       allowNewEntries: isWithinSchedule(strategy, now),
+      now,
+      ...readDailyAndCycleState(existingState),
       onSaveStrategyState
     });
 
