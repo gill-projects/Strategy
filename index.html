@@ -276,6 +276,7 @@
               <select id="firstEntryModeInput">
                 <option value="price" id="optFirstEntryPrice">Exact price ($)</option>
                 <option value="percent" id="optFirstEntryPercent">% away from current price</option>
+                <option value="cycleHighDrop" id="optFirstEntryCycleHigh">$ drop from bot's tracked high</option>
               </select>
             </div>
             <div class="field">
@@ -293,7 +294,34 @@
               <label id="labelFirstEntryPercent">% away</label>
               <input type="number" id="firstEntryPercentInput" value="1" min="0.01" step="0.01" />
             </div>
+            <div class="field hidden" id="firstEntryDropAmountField">
+              <label id="labelFirstEntryDropAmount">Drop amount ($)</label>
+              <input type="number" id="firstEntryDropAmountInput" value="40" min="0.01" step="0.01" />
+            </div>
           </div>
+        </div>
+      </div>
+
+      <div class="panel" style="background:var(--panel-raised); margin-bottom:12px;">
+        <div class="panel-title" style="margin-bottom:8px;"><span id="labelDailyDropHaltTitle">Daily drop halt</span></div>
+        <div class="toggle-row">
+          <label id="labelDailyDropHaltToggle">Pause new entries after a daily drop</label>
+          <label class="switch"><input type="checkbox" id="dailyDropHaltToggle" /><span class="slider"></span></label>
+        </div>
+        <div id="dailyDropHaltFields" class="hidden">
+          <div class="field">
+            <label id="labelDailyDropHaltAmount">Daily drop that pauses new entries</label>
+            <select id="dailyDropHaltAmountInput">
+              <option value="30">$30</option>
+              <option value="50">$50</option>
+              <option value="75">$75</option>
+              <option value="100">$100</option>
+              <option value="120" selected>$120</option>
+              <option value="150">$150</option>
+              <option value="200">$200</option>
+            </select>
+          </div>
+          <div class="schedule-hint" id="dailyDropHaltHint">Existing open trades still close on TP/SL — only new entries are paused for the rest of the day.</div>
         </div>
       </div>
 
@@ -351,6 +379,14 @@
       </div>
       <div id="scheduleFields" class="hidden">
         <div class="field">
+          <label id="labelScheduleMode">Days</label>
+          <select id="scheduleModeInput">
+            <option value="monFri" id="optScheduleMonFri">Monday – Friday</option>
+            <option value="monSun" id="optScheduleMonSun">Monday – Sunday (every day)</option>
+            <option value="custom" id="optScheduleCustom">Custom</option>
+          </select>
+        </div>
+        <div class="field hidden" id="scheduleDaysField">
           <label id="labelDays">Active days (Pakistan time)</label>
           <div class="day-grid" id="dayGrid"></div>
         </div>
@@ -550,6 +586,13 @@
         optFirstEntryAbove: "Price rises to/above this",
         firstEntryPrice: "Target price ($)",
         firstEntryPercent: "% away",
+        optFirstEntryCycleHigh: "$ drop from bot's tracked high",
+        firstEntryDropAmount: "Drop amount ($)",
+        dailyDropHaltTitle: "Daily drop halt",
+        dailyDropHaltToggle: "Pause new entries after a daily drop",
+        dailyDropHaltAmount: "Daily drop that pauses new entries",
+        dailyDropHaltHint: "Existing open trades still close on TP/SL — only new entries are paused for the rest of the day.",
+        dailyHaltRowText: (n) => `Daily halt @ $${n} drop`,
         livePriceLabel: (sym, price) => `Current ${sym} price: $${price}`,
         livePriceUnknown: "Current price not available yet — try again in a moment.",
         toastNoLivePrice: "Live price isn't loaded yet for this asset — wait a moment and try again.",
@@ -563,6 +606,10 @@
         sizeModeToggle: "Different size per entry",
         sizeEntryLabel: (n) => `Entry ${n} size (USDT)`,
         scheduleToggle: "Restrict to a schedule (optional)",
+        scheduleMode: "Days",
+        optScheduleMonFri: "Monday – Friday",
+        optScheduleMonSun: "Monday – Sunday (every day)",
+        optScheduleCustom: "Custom",
         days: "Active days (Pakistan time)",
         startTime: "Start time",
         endTime: "End time",
@@ -666,6 +713,13 @@ An admin account can view account data strictly to review balance requests that 
         optFirstEntryAbove: "قیمت بڑھ کر اس تک یا اوپر جائے",
         firstEntryPrice: "ہدف قیمت ($)",
         firstEntryPercent: "% فاصلہ",
+        optFirstEntryCycleHigh: "بوٹ کی ٹریک کردہ بلند ترین قیمت سے $ کمی",
+        firstEntryDropAmount: "کمی کی مقدار ($)",
+        dailyDropHaltTitle: "روزانہ کی کمی پر روک",
+        dailyDropHaltToggle: "روزانہ کی کمی کے بعد نئی اینٹریز روک دیں",
+        dailyDropHaltAmount: "جتنی روزانہ کمی پر نئی اینٹریز رک جائیں",
+        dailyDropHaltHint: "موجودہ اوپن ٹریڈز اب بھی TP/SL پر بند ہوں گی — صرف نئی اینٹریز باقی دن کے لیے روکی جائیں گی۔",
+        dailyHaltRowText: (n) => `روزانہ روک @ $${n} کمی`,
         livePriceLabel: (sym, price) => `موجودہ ${sym} قیمت: $${price}`,
         livePriceUnknown: "موجودہ قیمت ابھی دستیاب نہیں — تھوڑی دیر بعد دوبارہ کوشش کریں۔",
         toastNoLivePrice: "اس ایسٹ کی لائیو قیمت ابھی لوڈ نہیں ہوئی — تھوڑی دیر بعد دوبارہ کوشش کریں۔",
@@ -679,6 +733,10 @@ An admin account can view account data strictly to review balance requests that 
         sizeModeToggle: "ہر اینٹری کا سائز الگ رکھیں",
         sizeEntryLabel: (n) => `اینٹری ${n} سائز (USDT)`,
         scheduleToggle: "شیڈول تک محدود کریں (اختیاری)",
+        scheduleMode: "دن",
+        optScheduleMonFri: "پیر تا جمعہ",
+        optScheduleMonSun: "پیر تا اتوار (ہر دن)",
+        optScheduleCustom: "اپنی مرضی کے مطابق",
         days: "فعال دن (پاکستان وقت)",
         startTime: "شروع کا وقت",
         endTime: "اختتامی وقت",
@@ -784,6 +842,12 @@ An admin account can view account data strictly to review balance requests that 
       document.getElementById("optFirstEntryAbove").textContent = t("optFirstEntryAbove");
       document.getElementById("labelFirstEntryPrice").textContent = t("firstEntryPrice");
       document.getElementById("labelFirstEntryPercent").textContent = t("firstEntryPercent");
+      document.getElementById("optFirstEntryCycleHigh").textContent = t("optFirstEntryCycleHigh");
+      document.getElementById("labelFirstEntryDropAmount").textContent = t("firstEntryDropAmount");
+      document.getElementById("labelDailyDropHaltTitle").textContent = t("dailyDropHaltTitle");
+      document.getElementById("labelDailyDropHaltToggle").textContent = t("dailyDropHaltToggle");
+      document.getElementById("labelDailyDropHaltAmount").textContent = t("dailyDropHaltAmount");
+      document.getElementById("dailyDropHaltHint").textContent = t("dailyDropHaltHint");
       updateLivePriceReadout();
       document.getElementById("labelGridTitle").textContent = t("gridTitle");
       document.getElementById("labelGapModeToggle").textContent = t("gapModeToggle");
@@ -794,6 +858,10 @@ An admin account can view account data strictly to review balance requests that 
       document.getElementById("labelSizeModeToggle").textContent = t("sizeModeToggle");
       buildGapRows(); buildSizeRows();
       document.getElementById("labelScheduleToggle").textContent = t("scheduleToggle");
+      document.getElementById("labelScheduleMode").textContent = t("scheduleMode");
+      document.getElementById("optScheduleMonFri").textContent = t("optScheduleMonFri");
+      document.getElementById("optScheduleMonSun").textContent = t("optScheduleMonSun");
+      document.getElementById("optScheduleCustom").textContent = t("optScheduleCustom");
       document.getElementById("labelDays").textContent = t("days");
       document.getElementById("labelStartTime").textContent = t("startTime");
       document.getElementById("labelEndTime").textContent = t("endTime");
@@ -894,6 +962,11 @@ An admin account can view account data strictly to review balance requests that 
     const firstEntryPriceInput = document.getElementById("firstEntryPriceInput");
     const firstEntryPercentField = document.getElementById("firstEntryPercentField");
     const firstEntryPercentInput = document.getElementById("firstEntryPercentInput");
+    const firstEntryDropAmountField = document.getElementById("firstEntryDropAmountField");
+    const firstEntryDropAmountInput = document.getElementById("firstEntryDropAmountInput");
+    const dailyDropHaltToggle = document.getElementById("dailyDropHaltToggle");
+    const dailyDropHaltFields = document.getElementById("dailyDropHaltFields");
+    const dailyDropHaltAmountInput = document.getElementById("dailyDropHaltAmountInput");
     const livePriceReadout = document.getElementById("livePriceReadout");
     const gapModeToggle = document.getElementById("gapModeToggle");
     const gapSameField = document.getElementById("gapSameField");
@@ -904,6 +977,8 @@ An admin account can view account data strictly to review balance requests that 
     const sizeListFields = document.getElementById("sizeListFields");
     const scheduleToggle = document.getElementById("scheduleToggle");
     const scheduleFields = document.getElementById("scheduleFields");
+    const scheduleModeInput = document.getElementById("scheduleModeInput");
+    const scheduleDaysField = document.getElementById("scheduleDaysField");
     const dayGrid = document.getElementById("dayGrid");
     const scheduleStart = document.getElementById("scheduleStart");
     const scheduleEnd = document.getElementById("scheduleEnd");
@@ -960,10 +1035,39 @@ An admin account can view account data strictly to review balance requests that 
       if (firstEntryToggle.checked) updateLivePriceReadout();
     });
     firstEntryModeInput.addEventListener("change", () => {
-      const isPercent = firstEntryModeInput.value === "percent";
-      firstEntryPriceField.classList.toggle("hidden", isPercent);
-      firstEntryPercentField.classList.toggle("hidden", !isPercent);
+      const mode = firstEntryModeInput.value;
+      firstEntryPriceField.classList.toggle("hidden", mode !== "price");
+      firstEntryPercentField.classList.toggle("hidden", mode !== "percent");
+      firstEntryDropAmountField.classList.toggle("hidden", mode !== "cycleHighDrop");
+      // "Condition" (above/below) doesn't apply to the cycle-high mode —
+      // that mode is always "drop below the bot's own tracked high".
+      firstEntryDirectionInput.closest(".field").classList.toggle("hidden", mode === "cycleHighDrop");
     });
+
+    dailyDropHaltToggle.addEventListener("change", () => {
+      dailyDropHaltFields.classList.toggle("hidden", !dailyDropHaltToggle.checked);
+    });
+
+    const SCHEDULE_MON_FRI = [1, 2, 3, 4, 5];
+    const SCHEDULE_MON_SUN = [0, 1, 2, 3, 4, 5, 6];
+
+    function scheduleModeFromDays(days) {
+      const sorted = [...days].sort((a, b) => a - b);
+      const sameDays = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+      if (sameDays(sorted, SCHEDULE_MON_FRI)) return "monFri";
+      if (sameDays(sorted, SCHEDULE_MON_SUN)) return "monSun";
+      return "custom";
+    }
+
+    function applyScheduleMode() {
+      const mode = scheduleModeInput.value;
+      scheduleDaysField.classList.toggle("hidden", mode !== "custom");
+      if (mode === "monFri") selectedDays = new Set(SCHEDULE_MON_FRI);
+      else if (mode === "monSun") selectedDays = new Set(SCHEDULE_MON_SUN);
+      buildDayGrid();
+    }
+
+    scheduleModeInput.addEventListener("change", applyScheduleMode);
 
     function buildDayGrid() {
       dayGrid.innerHTML = DAY_NAMES[lang]
@@ -1054,6 +1158,7 @@ An admin account can view account data strictly to review balance requests that 
 
     scheduleToggle.addEventListener("change", () => {
       scheduleFields.classList.toggle("hidden", !scheduleToggle.checked);
+      if (scheduleToggle.checked) applyScheduleMode();
     });
 
     buySideBtn.addEventListener("click", () => {
@@ -1239,9 +1344,13 @@ An admin account can view account data strictly to review balance requests that 
       const sizeText = sizes && sizes.length > 1 ? sizes.join(",") : null;
       const trig = st.firstEntryTrigger;
       const startText = trig && trig.enabled
-        ? `${trig.direction === "above" ? "\u2265" : "\u2264"} $${fmt(trig.price, 4)}`
+        ? (trig.mode === "cycleHighDrop"
+            ? `\u2193 $${fmt(trig.dropAmount, 2)} from high`
+            : `${trig.direction === "above" ? "\u2265" : "\u2264"} $${fmt(trig.price, 4)}`)
         : null;
-      return { gapText, sizeText, startText };
+      const halt = st.dailyDropHalt;
+      const haltText = halt && halt.enabled ? t("dailyHaltRowText", fmt(halt.amount, 0)) : null;
+      return { gapText, sizeText, startText, haltText };
     }
 
     function renderStrategies() {
@@ -1258,7 +1367,7 @@ An admin account can view account data strictly to review balance requests that 
         const schedText = scheduleSummary(st.schedule);
         const openCount = (openTradesByStrategy[st.id] || []).length;
         const hasOpen = openCount > 0;
-        const { gapText, sizeText, startText } = entrySummary(st);
+        const { gapText, sizeText, startText, haltText } = entrySummary(st);
         return `
           <div class="row">
             <div class="row-main">
@@ -1269,6 +1378,7 @@ An admin account can view account data strictly to review balance requests that 
               </div>
               <div class="row-sub mono">Size ${sizeText || st.tradeSize} · Max ${st.maxOpenTrades || 1} · TP ${st.tpPercent}% · SL ${st.slPercent}%${gapText ? ` · Gap ${gapText}` : ""}</div>
               ${startText ? `<div class="row-sub mono">Starts at ${startText}</div>` : ""}
+              ${haltText ? `<div class="row-sub mono">${haltText}</div>` : ""}
               ${schedText ? `<div class="row-sub">${schedText}</div>` : ""}
             </div>
             <div class="row-actions">
@@ -1407,14 +1517,17 @@ An admin account can view account data strictly to review balance requests that 
       tradeSizeInput.closest(".field").classList.remove("hidden");
       firstEntryToggle.checked = false; firstEntryFields.classList.add("hidden");
       firstEntryModeInput.value = "price"; firstEntryDirectionInput.value = "below";
-      firstEntryPriceInput.value = ""; firstEntryPercentInput.value = 1;
+      firstEntryPriceInput.value = ""; firstEntryPercentInput.value = 1; firstEntryDropAmountInput.value = 40;
       firstEntryPriceField.classList.remove("hidden"); firstEntryPercentField.classList.add("hidden");
+      firstEntryDropAmountField.classList.add("hidden"); firstEntryDirectionInput.closest(".field").classList.remove("hidden");
+      dailyDropHaltToggle.checked = false; dailyDropHaltFields.classList.add("hidden"); dailyDropHaltAmountInput.value = "120";
       gapModeToggle.checked = false; gapSameField.classList.remove("hidden");
       gapValueInput.value = 1; gapTypeInput.value = "percent";
       sizeModeToggle.checked = false;
       gapRows = []; sizeRows = [];
       buildGapRows(); buildSizeRows();
       scheduleToggle.checked = false; scheduleFields.classList.add("hidden");
+      scheduleModeInput.value = "monFri"; scheduleDaysField.classList.add("hidden");
       scheduleStart.value = "09:00"; scheduleEnd.value = "17:00";
       cancelEditBtn.classList.add("hidden");
     }
@@ -1435,29 +1548,48 @@ An admin account can view account data strictly to review balance requests that 
       const maxOpenForEdit = Math.max(1, Math.min(20, Number(st.maxOpenTrades) || 1));
 
       const trig = st.firstEntryTrigger;
+      // Hide all three mode-specific fields by default, then reveal the one that applies.
+      firstEntryPriceField.classList.add("hidden");
+      firstEntryPercentField.classList.add("hidden");
+      firstEntryDropAmountField.classList.add("hidden");
+      firstEntryDirectionInput.closest(".field").classList.remove("hidden");
       if (trig && trig.enabled) {
         firstEntryToggle.checked = true;
         firstEntryFields.classList.remove("hidden");
         firstEntryDirectionInput.value = trig.direction === "above" ? "above" : "below";
-        if (trig.mode === "percent" && Number.isFinite(Number(trig.percent))) {
+        if (trig.mode === "cycleHighDrop") {
+          firstEntryModeInput.value = "cycleHighDrop";
+          firstEntryDropAmountInput.value = Number(trig.dropAmount) || 40;
+          firstEntryDropAmountField.classList.remove("hidden");
+          firstEntryDirectionInput.closest(".field").classList.add("hidden");
+        } else if (trig.mode === "percent" && Number.isFinite(Number(trig.percent))) {
           firstEntryModeInput.value = "percent";
           firstEntryPercentInput.value = Number(trig.percent);
-          firstEntryPriceField.classList.add("hidden");
           firstEntryPercentField.classList.remove("hidden");
         } else {
           firstEntryModeInput.value = "price";
           firstEntryPriceInput.value = Number(trig.price) || "";
           firstEntryPriceField.classList.remove("hidden");
-          firstEntryPercentField.classList.add("hidden");
         }
       } else {
         firstEntryToggle.checked = false;
         firstEntryFields.classList.add("hidden");
         firstEntryModeInput.value = "price"; firstEntryDirectionInput.value = "below";
-        firstEntryPriceInput.value = ""; firstEntryPercentInput.value = 1;
-        firstEntryPriceField.classList.remove("hidden"); firstEntryPercentField.classList.add("hidden");
+        firstEntryPriceInput.value = ""; firstEntryPercentInput.value = 1; firstEntryDropAmountInput.value = 40;
+        firstEntryPriceField.classList.remove("hidden");
       }
       updateLivePriceReadout();
+
+      const halt = st.dailyDropHalt;
+      if (halt && halt.enabled) {
+        dailyDropHaltToggle.checked = true;
+        dailyDropHaltFields.classList.remove("hidden");
+        dailyDropHaltAmountInput.value = String(Number(halt.amount) || 120);
+      } else {
+        dailyDropHaltToggle.checked = false;
+        dailyDropHaltFields.classList.add("hidden");
+        dailyDropHaltAmountInput.value = "120";
+      }
 
       if (Array.isArray(st.entryGaps) && st.entryGaps.length > 1) {
         gapModeToggle.checked = true;
@@ -1495,12 +1627,17 @@ An admin account can view account data strictly to review balance requests that 
         scheduleToggle.checked = true;
         scheduleFields.classList.remove("hidden");
         selectedDays = new Set(st.schedule.days);
+        const mode = scheduleModeFromDays(st.schedule.days);
+        scheduleModeInput.value = mode;
+        scheduleDaysField.classList.toggle("hidden", mode !== "custom");
         const toHHMM = (mins) => `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
         scheduleStart.value = toHHMM(st.schedule.startMinutes);
         scheduleEnd.value = toHHMM(st.schedule.endMinutes);
       } else {
         scheduleToggle.checked = false;
         scheduleFields.classList.add("hidden");
+        scheduleModeInput.value = "monFri";
+        scheduleDaysField.classList.add("hidden");
         selectedDays = new Set();
       }
 
@@ -1562,6 +1699,15 @@ An admin account can view account data strictly to review balance requests that 
 
           const price = direction === "below" ? basePrice * (1 - pct / 100) : basePrice * (1 + pct / 100);
           firstEntryTrigger = { enabled: true, mode: "percent", percent: pct, price, direction };
+        } else if (firstEntryModeInput.value === "cycleHighDrop") {
+          const dropAmount = Number(firstEntryDropAmountInput.value);
+          if (!Number.isFinite(dropAmount) || dropAmount <= 0) {
+            showToast(t("toastInvalidForm"));
+            return;
+          }
+          // No "direction" here — the bot tracks its own high and always
+          // waits for price to fall dropAmount $ below it.
+          firstEntryTrigger = { enabled: true, mode: "cycleHighDrop", dropAmount };
         } else {
           const price = Number(firstEntryPriceInput.value);
           if (!Number.isFinite(price) || price <= 0) {
@@ -1572,13 +1718,23 @@ An admin account can view account data strictly to review balance requests that 
         }
       }
 
+      const dailyDropHalt = dailyDropHaltToggle.checked
+        ? { enabled: true, amount: Number(dailyDropHaltAmountInput.value) || 120 }
+        : null;
+
       let schedule = null;
-      if (scheduleToggle.checked && selectedDays.size > 0) {
-        schedule = {
-          days: Array.from(selectedDays).sort(),
-          startMinutes: timeToMinutes(scheduleStart.value),
-          endMinutes: timeToMinutes(scheduleEnd.value)
-        };
+      if (scheduleToggle.checked) {
+        const mode = scheduleModeInput.value;
+        const days = mode === "monFri" ? SCHEDULE_MON_FRI
+          : mode === "monSun" ? SCHEDULE_MON_SUN
+          : Array.from(selectedDays).sort();
+        if (days.length > 0) {
+          schedule = {
+            days,
+            startMinutes: timeToMinutes(scheduleStart.value),
+            endMinutes: timeToMinutes(scheduleEnd.value)
+          };
+        }
       }
 
       const strategyId = currentEditId || ("st_" + Date.now());
@@ -1595,6 +1751,7 @@ An admin account can view account data strictly to review balance requests that 
         firstEntryTrigger,
         tpPercent,
         slPercent,
+        dailyDropHalt,
         schedule,
         enabled
       });
