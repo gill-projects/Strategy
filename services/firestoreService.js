@@ -119,6 +119,12 @@ async function fetchAllUserDocs() {
       data: {
         balance: userData.balance,
         balanceSetCount: userData.balanceSetCount,
+        // Resolved from the email bootstrapNewUsers() stored on this doc —
+        // the one account matching config/tokens.js ADMIN_EMAIL is exempt
+        // from the active-strategies cap (userEngine.js) and the
+        // auto-approved balance-request quota (processBalanceRequests
+        // below). Everyone else keeps the normal limits.
+        isAdmin: !!ADMIN_EMAIL && userData.email === ADMIN_EMAIL,
         strategies,
         strategyStates,
         balanceRequest
@@ -183,11 +189,12 @@ async function processBalanceRequests(userDocs) {
     const userId = userDoc.id;
     const userRef = db.collection("userBots").doc(userId);
     const usedCount = Number(userDoc.data.balanceSetCount) || 0;
+    const isAdmin = userDoc.data.isAdmin === true;
     const requestedAmount = Number(request.requestedAmount);
 
     let result;
 
-    if (usedCount >= MAX_BALANCE_SET_COUNT) {
+    if (!isAdmin && usedCount >= MAX_BALANCE_SET_COUNT) {
       // The automatic quota is used up. Instead of rejecting outright,
       // park this as "pending_admin" right on state/balanceRequest — the
       // admin account (via its custom claim) can read and decide it
