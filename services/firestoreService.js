@@ -220,7 +220,16 @@ async function processBalanceRequests(userDocs) {
         processedAt: Date.now()
       };
     } else {
-      const newBalance = Number(requestedAmount.toFixed(2));
+      // Everyone else: each approved request SETS (resets) the demo balance
+      // to the requested amount, same as before — that's what makes
+      // "Reset balance" meaningful for a normal account.
+      // Admin: each approved request ADDS the requested amount to whatever
+      // balance they already have, instead of overwriting it — otherwise
+      // the $100–$50,000 per-request cap below would also cap their total
+      // balance forever, defeating the point of giving admin unlimited
+      // requests in the first place.
+      const currentBalance = Number(userDoc.data.balance) || 0;
+      const newBalance = Number((isAdmin ? currentBalance + requestedAmount : requestedAmount).toFixed(2));
       const newCount = usedCount + 1;
 
       await userRef.set({ balance: newBalance, balanceSetCount: newCount }, { merge: true });
