@@ -2,11 +2,14 @@
 const { SUPPORTED_TOKENS, MAX_ACTIVE_STRATEGIES_PER_USER, SCHEDULE_TIMEZONE_OFFSET_HOURS } = require("../config/tokens");
 const { getUserBalance } = require("../services/balanceService");
 
-function getAllowedStrategies(userStrategies) {
+// The admin account (see config/tokens.js ADMIN_EMAIL, resolved onto
+// userDocData.isAdmin by services/firestoreService.js) is exempt from the
+// per-user active-strategies cap — everyone else keeps the normal limit.
+function getAllowedStrategies(userStrategies, isAdmin = false) {
   if (!Array.isArray(userStrategies)) return [];
 
   const activeOnly = userStrategies.filter((item) => item && item.enabled === true);
-  return activeOnly.slice(0, MAX_ACTIVE_STRATEGIES_PER_USER);
+  return isAdmin ? activeOnly : activeOnly.slice(0, MAX_ACTIVE_STRATEGIES_PER_USER);
 }
 
 // A strategy with no "schedule" field is always active (the old, default
@@ -34,7 +37,7 @@ async function collectNeededSymbols(userDocs) {
   const needed = new Set();
 
   for (const userDoc of userDocs) {
-    const allowed = getAllowedStrategies(userDoc.data.strategies);
+    const allowed = getAllowedStrategies(userDoc.data.strategies, userDoc.data.isAdmin === true);
     for (const strategy of allowed) {
       if (strategy && strategy.symbol && SUPPORTED_TOKENS[strategy.symbol]) {
         needed.add(strategy.symbol);
@@ -67,8 +70,9 @@ function readDailyAndCycleState(existingState) {
   };
 }
 
-// Runs every enabled strategy (up to MAX_ACTIVE_STRATEGIES_PER_USER) for one user.
-// A single shared balance is used across that user's strategies, so a trade
+// Runs every enabled strategy (up to MAX_ACTIVE_STRATEGIES_PER_USER, except
+// for the admin account — see getAllowedStrategies above) for one user. A
+// single shared balance is used across that user's strategies, so a trade
 // opened by strategy #1 reduces the funds available to strategy #2 in the
 // same pass. Each strategy's own open trades are tracked separately under
 // userDocData.strategyStates[strategyId].
@@ -77,7 +81,7 @@ async function processUserStrategies(userId, userDocData, prices, runSingleStrat
     ? userDocData.strategies
     : [];
 
-  const allowedStrategies = getAllowedStrategies(rawStrategies);
+  const allowedStrategies = getAllowedStrategies(rawStrategies, userDocData.isAdmin === true);
   const strategyStates = userDocData.strategyStates || {};
   const now = new Date();
 
