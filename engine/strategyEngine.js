@@ -220,25 +220,27 @@ async function runSingleStrategy(userId, strategy, currentPrice, context = {}) {
   }
   const nextCycleHigh = trackCycleHigh(existingCount, currentPrice, cycleHigh);
 
+  // A trigger in "cycleHighDrop" mode is inherently recurring: the whole
+  // point is to track a fresh high after every close and wait for a new
+  // pullback from it, cycle after cycle — it must never be retired. A
+  // "fixedPrice"/"percent" trigger (or no mode at all, the old shape) is a
+  // one-time starting gate instead: once price has reached that level ONE
+  // time ever, later re-entries after a full close open right away rather
+  // than waiting to see that same starting level again.
+  const trig = strategy.firstEntryTrigger;
+  const recurringTrigger = !!(trig && trig.enabled && trig.mode === "cycleHighDrop");
+
   let gapOk = true;
   if (existingCount > 0) {
     const lastEntry = nextOpenTrades[existingCount - 1];
     const gap = getGapForNextEntry(strategy, existingCount);
     gapOk = gapConditionMet(lastEntry, currentPrice, gap);
-  } else if (!firstEntryDone) {
-    // This strategy has never opened a single entry yet: no price gap
-    // applies, but an optional firstEntryTrigger can still hold it back
-    // until price reaches a level the user chose (fixedPrice) or until it
-    // drops a user-chosen $ amount below the bot's own tracked high
-    // (cycleHighDrop). Once that has happened ONE time ever
-    // (firstEntryDone becomes true below), this check is retired for the
-    // rest of the strategy's life — every later re-entry (after a full
-    // close) opens immediately wherever price is, instead of waiting for
-    // that original start condition again.
+  } else if (!firstEntryDone || recurringTrigger) {
     gapOk = firstEntryConditionMet(strategy, currentPrice, nextCycleHigh);
   }
-  // existingCount === 0 && firstEntryDone === true -> gapOk stays true:
-  // this is a re-entry after a prior full close, open right away.
+  // existingCount === 0 && firstEntryDone === true && !recurringTrigger ->
+  // gapOk stays true: a re-entry after a prior full close on a one-time
+  // trigger, open right away.
 
   let nextFirstEntryDone = firstEntryDone;
 
