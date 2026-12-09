@@ -560,6 +560,7 @@
         balanceUnit: "USDT demo balance",
         requestBalance: "Request balance",
         resetBalance: "Reset balance (last chance)",
+        amountAdmin: "Amount to add (100 – 50,000 USDT)",
         limitReached: "Limit reached",
         quotaRemaining: (n) => `${n} of ${MAX_BALANCE_SET_COUNT} balance requests remaining`,
         quotaUsedUp: "Automatic requests used up — pending admin approval, or wait for a decision.",
@@ -689,6 +690,7 @@ An admin account can view account data strictly to review balance requests that 
         balanceUnit: "USDT ڈیمو بیلنس",
         requestBalance: "بیلنس کی درخواست کریں",
         resetBalance: "بیلنس ری سیٹ کریں (آخری موقع)",
+        amountAdmin: "شامل کرنے کی مقدار (100 – 50,000 USDT)",
         limitReached: "حد مکمل ہو گئی",
         quotaRemaining: (n) => `${n} میں سے ${MAX_BALANCE_SET_COUNT} بیلنس درخواستیں باقی ہیں`,
         quotaUsedUp: "خودکار درخواستیں ختم ہو چکیں — ایڈمن کی منظوری کا انتظار ہے۔",
@@ -1509,6 +1511,7 @@ An admin account can view account data strictly to review balance requests that 
     openBalanceModalBtn.addEventListener("click", () => {
       const usedCount = Number(accountData.balanceSetCount) || 0;
       balanceModalWarning.innerHTML = isAdmin ? t("quotaUnlimited") : (usedCount === 0 ? t("firstRequestNote") : t("lastChanceNote"));
+      document.getElementById("labelAmount").textContent = isAdmin ? t("amountAdmin") : t("amount");
       balanceModal.classList.remove("hidden");
     });
     cancelBalanceBtn.addEventListener("click", () => balanceModal.classList.add("hidden"));
