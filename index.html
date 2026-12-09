@@ -563,6 +563,7 @@
         limitReached: "Limit reached",
         quotaRemaining: (n) => `${n} of ${MAX_BALANCE_SET_COUNT} balance requests remaining`,
         quotaUsedUp: "Automatic requests used up — pending admin approval, or wait for a decision.",
+        quotaUnlimited: "Unlimited balance requests (admin account).",
         settingUp: "Setting up your account — this can take a few minutes on first sign-in.",
         newStrategy: "New strategy",
         editStrategy: "Edit strategy",
@@ -619,6 +620,7 @@
         cancelEdit: "Cancel edit",
         yourStrategies: "Your strategies",
         activeCount: (a) => `${a} / ${MAX_ACTIVE_STRATEGIES} active`,
+        activeCountUnlimited: (a) => `${a} active (no limit — admin)`,
         signInStrategies: "Sign in to load your strategies.",
         signInOpen: "Sign in to view open positions.",
         signInHistory: "Sign in to view trade history.",
@@ -690,6 +692,7 @@ An admin account can view account data strictly to review balance requests that 
         limitReached: "حد مکمل ہو گئی",
         quotaRemaining: (n) => `${n} میں سے ${MAX_BALANCE_SET_COUNT} بیلنس درخواستیں باقی ہیں`,
         quotaUsedUp: "خودکار درخواستیں ختم ہو چکیں — ایڈمن کی منظوری کا انتظار ہے۔",
+        quotaUnlimited: "لامحدود بیلنس درخواستیں (ایڈمن اکاؤنٹ)۔",
         settingUp: "آپ کا اکاؤنٹ تیار کیا جا رہا ہے — پہلی بار سائن ان پر چند منٹ لگ سکتے ہیں۔",
         newStrategy: "نئی حکمت عملی",
         editStrategy: "حکمت عملی میں ترمیم",
@@ -746,6 +749,7 @@ An admin account can view account data strictly to review balance requests that 
         cancelEdit: "ترمیم منسوخ کریں",
         yourStrategies: "آپ کی حکمت عملیاں",
         activeCount: (a) => `${a} / ${MAX_ACTIVE_STRATEGIES} فعال`,
+        activeCountUnlimited: (a) => `${a} فعال (کوئی حد نہیں — ایڈمن)`,
         signInStrategies: "اپنی حکمت عملیاں دیکھنے کے لیے سائن ان کریں۔",
         signInOpen: "اوپن پوزیشنز دیکھنے کے لیے سائن ان کریں۔",
         signInHistory: "ٹریڈ ہسٹری دیکھنے کے لیے سائن ان کریں۔",
@@ -1330,7 +1334,11 @@ An admin account can view account data strictly to review balance requests that 
 
       balanceDisplay.textContent = fmt(bal);
 
-      if (remaining > 0) {
+      if (isAdmin) {
+        balanceQuotaText.textContent = t("quotaUnlimited");
+        openBalanceModalBtn.disabled = false;
+        openBalanceModalBtn.textContent = t("requestBalance");
+      } else if (remaining > 0) {
         balanceQuotaText.textContent = t("quotaRemaining", remaining);
         openBalanceModalBtn.disabled = false;
         openBalanceModalBtn.textContent = usedCount === 0 ? t("requestBalance") : t("resetBalance");
@@ -1368,7 +1376,7 @@ An admin account can view account data strictly to review balance requests that 
 
     function renderStrategies() {
       const activeCount = strategiesData.filter((s) => s.enabled === true).length;
-      activeCountDisplay.textContent = t("activeCount", activeCount);
+      activeCountDisplay.textContent = isAdmin ? t("activeCountUnlimited", activeCount) : t("activeCount", activeCount);
 
       if (strategiesData.length === 0) {
         strategiesList.innerHTML = `<div class="empty-note">${t("noStrategies")}</div>`;
@@ -1500,7 +1508,7 @@ An admin account can view account data strictly to review balance requests that 
     // Balance request modal
     openBalanceModalBtn.addEventListener("click", () => {
       const usedCount = Number(accountData.balanceSetCount) || 0;
-      balanceModalWarning.innerHTML = usedCount === 0 ? t("firstRequestNote") : t("lastChanceNote");
+      balanceModalWarning.innerHTML = isAdmin ? t("quotaUnlimited") : (usedCount === 0 ? t("firstRequestNote") : t("lastChanceNote"));
       balanceModal.classList.remove("hidden");
     });
     cancelBalanceBtn.addEventListener("click", () => balanceModal.classList.add("hidden"));
@@ -1752,7 +1760,7 @@ An admin account can view account data strictly to review balance requests that 
 
       const strategyId = currentEditId || ("st_" + Date.now());
       const wasEnabledBefore = currentEditId ? strategiesData.find((s) => s.id === currentEditId)?.enabled === true : false;
-      const enabled = wasEnabledBefore || activeCount < MAX_ACTIVE_STRATEGIES;
+      const enabled = isAdmin || wasEnabledBefore || activeCount < MAX_ACTIVE_STRATEGIES;
 
       await setDoc(doc(db, "userBots", currentUser.uid, "config", strategyId), {
         symbol: symbolSelect.value,
@@ -1779,7 +1787,7 @@ An admin account can view account data strictly to review balance requests that 
       const target = strategiesData.find((s) => s.id === strategyId);
       if (!target) return;
 
-      if (!target.enabled) {
+      if (!target.enabled && !isAdmin) {
         const activeCount = strategiesData.filter((s) => s.enabled === true).length;
         if (activeCount >= MAX_ACTIVE_STRATEGIES) {
           showToast(t("toastTurnOffFirst", MAX_ACTIVE_STRATEGIES));
