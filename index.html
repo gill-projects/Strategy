@@ -95,6 +95,10 @@
     .balance-figure { font-size: 1.8rem; font-weight: 600; }
     .balance-unit { font-size: 0.82rem; color: var(--ink-dim); margin-inline-start: 4px; }
     .quota-text { font-size: 0.76rem; color: var(--ink-dim); margin-top: 6px; }
+    .stats-block { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--hairline); }
+    .stats-line { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 0.8rem; padding: 4px 0; }
+    .stats-label { color: var(--ink-dim); }
+    .stats-value { font-weight: 600; }
     .pending-pill { display: inline-block; margin-top: 6px; font-size: 0.72rem; padding: 3px 9px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); }
 
     .btn { border: none; border-radius: 8px; padding: 10px 15px; font-weight: 600; font-size: 0.84rem; cursor: pointer; font-family: inherit; transition: filter .12s, opacity .12s; }
@@ -225,6 +229,20 @@
           <div id="balanceQuotaText" class="quota-text">—</div>
         </div>
         <button id="openBalanceModalBtn" class="btn btn-outline" disabled>Request balance</button>
+      </div>
+      <div class="stats-block">
+        <div class="stats-line">
+          <span class="stats-label" id="labelTotalEquity">Actual wallet (free + in open trades)</span>
+          <span class="stats-value mono" id="totalEquityDisplay">0.00</span>
+        </div>
+        <div class="stats-line">
+          <span class="stats-label" id="labelUnrealizedPnl">Unrealized P/L (open trades, live)</span>
+          <span class="stats-value mono" id="unrealizedPnlDisplay">0.00</span>
+        </div>
+        <div class="stats-line">
+          <span class="stats-label" id="labelRealizedPnl">Realized P/L (last 100 closed trades)</span>
+          <span class="stats-value mono" id="realizedPnlDisplay">0.00</span>
+        </div>
       </div>
     </section>
 
@@ -557,7 +575,10 @@
         signIn: "Sign in with Google",
         signOut: "Sign out",
         account: "Account",
-        balanceUnit: "USDT demo balance",
+        balanceUnit: "USDT free balance (not locked in a trade)",
+        labelTotalEquity: "Actual wallet (free + in open trades)",
+        labelUnrealizedPnl: "Unrealized P/L (open trades, live)",
+        labelRealizedPnl: "Realized P/L (last 100 closed trades)",
         requestBalance: "Request balance",
         resetBalance: "Reset balance (last chance)",
         amountAdmin: "Amount to add (100 – 50,000 USDT)",
@@ -687,7 +708,10 @@ An admin account can view account data strictly to review balance requests that 
         signIn: "گوگل کے ساتھ سائن ان کریں",
         signOut: "سائن آؤٹ",
         account: "اکاؤنٹ",
-        balanceUnit: "USDT ڈیمو بیلنس",
+        balanceUnit: "USDT فری بیلنس (کسی ٹریڈ میں لاک نہیں)",
+        labelTotalEquity: "اصل والیٹ (فری + اوپن ٹریڈز میں)",
+        labelUnrealizedPnl: "غیر حقیقی منافع/نقصان (اوپن ٹریڈز، لائیو)",
+        labelRealizedPnl: "حقیقی منافع/نقصان (آخری 100 بند ٹریڈز)",
         requestBalance: "بیلنس کی درخواست کریں",
         resetBalance: "بیلنس ری سیٹ کریں (آخری موقع)",
         amountAdmin: "شامل کرنے کی مقدار (100 – 50,000 USDT)",
@@ -827,6 +851,9 @@ An admin account can view account data strictly to review balance requests that 
       document.getElementById("brandSub").textContent = t("brandSub");
       document.getElementById("accountTitle").textContent = t("account");
       document.getElementById("balanceUnit").textContent = t("balanceUnit");
+      document.getElementById("labelTotalEquity").textContent = t("labelTotalEquity");
+      document.getElementById("labelUnrealizedPnl").textContent = t("labelUnrealizedPnl");
+      document.getElementById("labelRealizedPnl").textContent = t("labelRealizedPnl");
       document.getElementById("builderTitle").textContent = currentEditId ? t("editStrategy") : t("newStrategy");
       document.getElementById("assetCountNote").textContent = t("assetCount");
       document.getElementById("labelAsset").textContent = t("asset");
@@ -950,6 +977,9 @@ An admin account can view account data strictly to review balance requests that 
     const logoutBtn = document.getElementById("logoutBtn");
     const userLabel = document.getElementById("userLabel");
     const balanceDisplay = document.getElementById("balanceDisplay");
+    const totalEquityDisplay = document.getElementById("totalEquityDisplay");
+    const unrealizedPnlDisplay = document.getElementById("unrealizedPnlDisplay");
+    const realizedPnlDisplay = document.getElementById("realizedPnlDisplay");
     const balanceQuotaText = document.getElementById("balanceQuotaText");
     const openBalanceModalBtn = document.getElementById("openBalanceModalBtn");
     const activeCountDisplay = document.getElementById("activeCountDisplay");
@@ -1032,6 +1062,7 @@ An admin account can view account data strictly to review balance requests that 
       const data = snap.data();
       livePrices = (data && data.prices) || {};
       updateLivePriceReadout();
+      renderWalletStats();
     });
 
     symbolSelect.addEventListener("change", updateLivePriceReadout);
@@ -1349,6 +1380,8 @@ An admin account can view account data strictly to review balance requests that 
         openBalanceModalBtn.disabled = false;
         openBalanceModalBtn.textContent = t("requestBalance");
       }
+
+      renderWalletStats();
     }
 
     function scheduleSummary(schedule) {
@@ -1429,6 +1462,7 @@ An admin account can view account data strictly to review balance requests that 
     }
 
     function renderOpenTrades() {
+      renderWalletStats();
       const strategyIds = Object.keys(openTradesByStrategy);
       if (strategyIds.length === 0) {
         openTradesList.innerHTML = `<div class="empty-note">${t("noOpen")}</div>`;
@@ -1453,6 +1487,7 @@ An admin account can view account data strictly to review balance requests that 
     }
 
     function renderClosedTrades() {
+      renderWalletStats();
       if (closedTradesData.length === 0) {
         closedTradesList.innerHTML = `<div class="empty-note">${t("noClosed")}</div>`;
         return;
@@ -1470,6 +1505,43 @@ An admin account can view account data strictly to review balance requests that 
           </div>
         `;
       }).join("");
+    }
+
+    // Floating P/L of one open trade, valued at the current live price for
+    // its symbol (0 if that price isn't cached yet).
+    function computeUnrealizedPnl(trade) {
+      const price = livePrices[trade.symbol];
+      if (!Number.isFinite(price) || !Number.isFinite(trade.entryPrice) || !trade.entryPrice) return 0;
+      const isLong = trade.side !== "short";
+      const rawDiff = isLong
+        ? (price - trade.entryPrice) / trade.entryPrice
+        : (trade.entryPrice - price) / trade.entryPrice;
+      return (Number(trade.tradeSize) || 0) * rawDiff;
+    }
+
+    // The single free-balance number isn't the whole picture once money is
+    // tied up in open trades, so this fills in the rest: the actual total
+    // wallet value (free balance + everything currently in a trade, marked
+    // to the live price), the floating P/L of just the open trades, and the
+    // realized P/L already banked from closed ones. Recomputed whenever the
+    // balance, open trades, live prices, or trade history change.
+    function renderWalletStats() {
+      const freeBalance = Number(accountData.balance) || 0;
+      const allOpenTrades = Object.values(openTradesByStrategy).flat();
+      const lockedCapital = allOpenTrades.reduce((sum, tr) => sum + (Number(tr.tradeSize) || 0), 0);
+      const unrealizedTotal = allOpenTrades.reduce((sum, tr) => sum + computeUnrealizedPnl(tr), 0);
+      const totalEquity = freeBalance + lockedCapital + unrealizedTotal;
+      const realizedTotal = closedTradesData.reduce((sum, tr) => sum + (Number(tr.pnl) || 0), 0);
+
+      totalEquityDisplay.textContent = `${fmt(totalEquity)} USDT`;
+
+      const setPnlEl = (el, value) => {
+        const isProfit = value >= 0;
+        el.textContent = `${isProfit ? "+" : ""}${fmt(value)} USDT`;
+        el.style.color = isProfit ? "var(--buy)" : "var(--sell)";
+      };
+      setPnlEl(unrealizedPnlDisplay, unrealizedTotal);
+      setPnlEl(realizedPnlDisplay, realizedTotal);
     }
 
     function renderAdminPanel() {
