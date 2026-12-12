@@ -95,10 +95,6 @@
     .balance-figure { font-size: 1.8rem; font-weight: 600; }
     .balance-unit { font-size: 0.82rem; color: var(--ink-dim); margin-inline-start: 4px; }
     .quota-text { font-size: 0.76rem; color: var(--ink-dim); margin-top: 6px; }
-    .stats-block { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--hairline); }
-    .stats-line { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 0.8rem; padding: 4px 0; }
-    .stats-label { color: var(--ink-dim); }
-    .stats-value { font-weight: 600; }
     .pending-pill { display: inline-block; margin-top: 6px; font-size: 0.72rem; padding: 3px 9px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); }
 
     .btn { border: none; border-radius: 8px; padding: 10px 15px; font-weight: 600; font-size: 0.84rem; cursor: pointer; font-family: inherit; transition: filter .12s, opacity .12s; }
@@ -230,20 +226,6 @@
         </div>
         <button id="openBalanceModalBtn" class="btn btn-outline" disabled>Request balance</button>
       </div>
-      <div class="stats-block">
-        <div class="stats-line">
-          <span class="stats-label" id="labelTotalEquity">Actual wallet (free + in open trades)</span>
-          <span class="stats-value mono" id="totalEquityDisplay">0.00</span>
-        </div>
-        <div class="stats-line">
-          <span class="stats-label" id="labelUnrealizedPnl">Unrealized P/L (open trades, live)</span>
-          <span class="stats-value mono" id="unrealizedPnlDisplay">0.00</span>
-        </div>
-        <div class="stats-line">
-          <span class="stats-label" id="labelRealizedPnl">Realized P/L (last 100 closed trades)</span>
-          <span class="stats-value mono" id="realizedPnlDisplay">0.00</span>
-        </div>
-      </div>
     </section>
 
     <!-- Strategy builder -->
@@ -294,7 +276,6 @@
               <select id="firstEntryModeInput">
                 <option value="price" id="optFirstEntryPrice">Exact price ($)</option>
                 <option value="percent" id="optFirstEntryPercent">% away from current price</option>
-                <option value="cycleHighDrop" id="optFirstEntryCycleHigh">$ drop from bot's tracked high</option>
               </select>
             </div>
             <div class="field">
@@ -312,34 +293,50 @@
               <label id="labelFirstEntryPercent">% away</label>
               <input type="number" id="firstEntryPercentInput" value="1" min="0.01" step="0.01" />
             </div>
-            <div class="field hidden" id="firstEntryDropAmountField">
-              <label id="labelFirstEntryDropAmount">Drop amount ($)</label>
-              <input type="number" id="firstEntryDropAmountInput" value="40" min="0.01" step="0.01" />
-            </div>
           </div>
         </div>
       </div>
 
       <div class="panel" style="background:var(--panel-raised); margin-bottom:12px;">
-        <div class="panel-title" style="margin-bottom:8px;"><span id="labelDailyDropHaltTitle">Daily drop halt</span></div>
-        <div class="toggle-row">
-          <label id="labelDailyDropHaltToggle">Pause new entries after a daily drop</label>
-          <label class="switch"><input type="checkbox" id="dailyDropHaltToggle" /><span class="slider"></span></label>
-        </div>
-        <div id="dailyDropHaltFields" class="hidden">
+        <div class="panel-title" style="margin-bottom:8px;"><span id="labelReentryTitle">Auto re-entry (after bot has started once)</span></div>
+        <div class="row-sub" id="reentryExplain" style="margin-bottom:8px;"></div>
+        <div class="form-grid">
           <div class="field">
-            <label id="labelDailyDropHaltAmount">Daily drop that pauses new entries</label>
-            <select id="dailyDropHaltAmountInput">
-              <option value="30">$30</option>
-              <option value="50">$50</option>
-              <option value="75">$75</option>
-              <option value="100">$100</option>
-              <option value="120" selected>$120</option>
-              <option value="150">$150</option>
-              <option value="200">$200</option>
+            <label id="labelReentryValue">Pullback to re-enter</label>
+            <input type="number" id="reentryValueInput" value="1" min="0.01" step="0.01" />
+          </div>
+          <div class="field">
+            <label id="labelReentryType">Unit</label>
+            <select id="reentryTypeInput">
+              <option value="percent" id="optReentryPercent">% from auto high/low</option>
+              <option value="fixed" id="optReentryFixed">Fixed $ amount</option>
             </select>
           </div>
-          <div class="schedule-hint" id="dailyDropHaltHint">Existing open trades still close on TP/SL — only new entries are paused for the rest of the day.</div>
+          <div class="field">
+            <label id="labelDailyHalt">Daily halt ($, 0 = off)</label>
+            <input type="number" id="dailyHaltInput" value="0" min="0" step="1" />
+          </div>
+        </div>
+
+        <div class="toggle-row" style="margin-top:14px;">
+          <label id="labelAutoPauseToggle">Auto-pause once price reaches a level</label>
+          <label class="switch"><input type="checkbox" id="autoPauseToggle" /><span class="slider"></span></label>
+        </div>
+        <div id="autoPauseFields" class="hidden">
+          <div class="form-grid">
+            <div class="field">
+              <label id="labelAutoPausePrice">Pause price ($)</label>
+              <input type="number" id="autoPausePriceInput" min="0.00000001" step="any" />
+            </div>
+            <div class="field">
+              <label id="labelAutoPauseDirection">Condition</label>
+              <select id="autoPauseDirectionInput">
+                <option value="below" id="optAutoPauseBelow">Price falls to/below this</option>
+                <option value="above" id="optAutoPauseAbove">Price rises to/above this</option>
+              </select>
+            </div>
+          </div>
+          <div class="row-sub" id="autoPauseExplain"></div>
         </div>
       </div>
 
@@ -397,14 +394,6 @@
       </div>
       <div id="scheduleFields" class="hidden">
         <div class="field">
-          <label id="labelScheduleMode">Days</label>
-          <select id="scheduleModeInput">
-            <option value="monFri" id="optScheduleMonFri">Monday – Friday</option>
-            <option value="monSun" id="optScheduleMonSun">Monday – Sunday (every day)</option>
-            <option value="custom" id="optScheduleCustom">Custom</option>
-          </select>
-        </div>
-        <div class="field hidden" id="scheduleDaysField">
           <label id="labelDays">Active days (Pakistan time)</label>
           <div class="day-grid" id="dayGrid"></div>
         </div>
@@ -575,17 +564,12 @@
         signIn: "Sign in with Google",
         signOut: "Sign out",
         account: "Account",
-        balanceUnit: "USDT free balance (not locked in a trade)",
-        labelTotalEquity: "Actual wallet (free + in open trades)",
-        labelUnrealizedPnl: "Unrealized P/L (open trades, live)",
-        labelRealizedPnl: "Realized P/L (last 100 closed trades)",
+        balanceUnit: "USDT demo balance",
         requestBalance: "Request balance",
         resetBalance: "Reset balance (last chance)",
-        amountAdmin: "Amount to add (100 – 50,000 USDT)",
         limitReached: "Limit reached",
         quotaRemaining: (n) => `${n} of ${MAX_BALANCE_SET_COUNT} balance requests remaining`,
         quotaUsedUp: "Automatic requests used up — pending admin approval, or wait for a decision.",
-        quotaUnlimited: "Unlimited balance requests (admin account).",
         settingUp: "Setting up your account — this can take a few minutes on first sign-in.",
         newStrategy: "New strategy",
         editStrategy: "Edit strategy",
@@ -599,6 +583,19 @@
         tp: "Take profit (%)",
         sl: "Stop loss (%)",
         marketsToggle: "Markets",
+        reentryTitle: "Auto re-entry (after bot has started once)",
+        reentryExplain: (sym) => `After your 1st entry, every later re-entry (once all trades for this strategy have closed) is decided by the bot on its own: it tracks ${sym}'s highest/lowest point since the last full close, and re-opens once price has pulled back by the amount below — no manual price needed from you again.`,
+        reentryValue: "Pullback to re-enter",
+        reentryType: "Unit",
+        optReentryPercent: "% from auto high/low",
+        optReentryFixed: "Fixed $ amount",
+        dailyHalt: "Daily halt ($, 0 = off)",
+        autoPauseToggle: "Auto-pause once price reaches a level",
+        autoPausePrice: "Pause price ($)",
+        autoPauseDirection: "Condition",
+        optAutoPauseBelow: "Price falls to/below this",
+        optAutoPauseAbove: "Price rises to/above this",
+        autoPauseExplain: "No new entries open once this is hit — existing trades still close normally on their own TP/SL. Stays paused until you change this price/condition.",
         firstEntryTitle: "1st entry start condition",
         firstEntryToggle: "Wait for a price, instead of starting right away",
         firstEntryMode: "Set by",
@@ -609,13 +606,6 @@
         optFirstEntryAbove: "Price rises to/above this",
         firstEntryPrice: "Target price ($)",
         firstEntryPercent: "% away",
-        optFirstEntryCycleHigh: "$ drop from bot's tracked high",
-        firstEntryDropAmount: "Drop amount ($)",
-        dailyDropHaltTitle: "Daily drop halt",
-        dailyDropHaltToggle: "Pause new entries after a daily drop",
-        dailyDropHaltAmount: "Daily drop that pauses new entries",
-        dailyDropHaltHint: "Existing open trades still close on TP/SL — only new entries are paused for the rest of the day.",
-        dailyHaltRowText: (n) => `Daily halt @ $${n} drop`,
         livePriceLabel: (sym, price) => `Current ${sym} price: $${price}`,
         livePriceUnknown: "Current price not available yet — try again in a moment.",
         toastNoLivePrice: "Live price isn't loaded yet for this asset — wait a moment and try again.",
@@ -629,10 +619,6 @@
         sizeModeToggle: "Different size per entry",
         sizeEntryLabel: (n) => `Entry ${n} size (USDT)`,
         scheduleToggle: "Restrict to a schedule (optional)",
-        scheduleMode: "Days",
-        optScheduleMonFri: "Monday – Friday",
-        optScheduleMonSun: "Monday – Sunday (every day)",
-        optScheduleCustom: "Custom",
         days: "Active days (Pakistan time)",
         startTime: "Start time",
         endTime: "End time",
@@ -642,7 +628,6 @@
         cancelEdit: "Cancel edit",
         yourStrategies: "Your strategies",
         activeCount: (a) => `${a} / ${MAX_ACTIVE_STRATEGIES} active`,
-        activeCountUnlimited: (a) => `${a} active (no limit — admin)`,
         signInStrategies: "Sign in to load your strategies.",
         signInOpen: "Sign in to view open positions.",
         signInHistory: "Sign in to view trade history.",
@@ -692,13 +677,13 @@
         aboutBody:
 `Bullion Desk is a multi-asset paper-trading strategy terminal. It is a demo/educational tool only — all balances and trades are simulated. No real money, deposits, or withdrawals are ever involved.
 
-Live prices for crypto assets are read from Binance's public market data; gold (XAU) is read from a dedicated real-time spot-gold price feed. Your strategies run automatically on a schedule in the background.
+Live prices for crypto assets and gold (via PAX Gold, a token backed 1-for-1 by real gold) are read from Binance's public market data. Your strategies run automatically on a schedule in the background.
 
 Sign-in uses Google Authentication through Firebase. Your demo balance, strategies, and trade history are private to your account.`,
         privacyBody:
 `We store only what's needed to run your demo strategies: your email (from Google Sign-In), your demo balance, your strategy settings, and your simulated trade history.
 
-We do not sell or share your data with third parties. Live market prices are fetched from Binance's and a gold-price provider's public endpoints and are not personal data.
+We do not sell or share your data with third parties. Live market prices are fetched from Binance's public endpoints and are not personal data.
 
 An admin account can view account data strictly to review balance requests that need manual approval. You may ask to have your account's data removed at any time.`
       },
@@ -708,17 +693,12 @@ An admin account can view account data strictly to review balance requests that 
         signIn: "گوگل کے ساتھ سائن ان کریں",
         signOut: "سائن آؤٹ",
         account: "اکاؤنٹ",
-        balanceUnit: "USDT فری بیلنس (کسی ٹریڈ میں لاک نہیں)",
-        labelTotalEquity: "اصل والیٹ (فری + اوپن ٹریڈز میں)",
-        labelUnrealizedPnl: "غیر حقیقی منافع/نقصان (اوپن ٹریڈز، لائیو)",
-        labelRealizedPnl: "حقیقی منافع/نقصان (آخری 100 بند ٹریڈز)",
+        balanceUnit: "USDT ڈیمو بیلنس",
         requestBalance: "بیلنس کی درخواست کریں",
         resetBalance: "بیلنس ری سیٹ کریں (آخری موقع)",
-        amountAdmin: "شامل کرنے کی مقدار (100 – 50,000 USDT)",
         limitReached: "حد مکمل ہو گئی",
         quotaRemaining: (n) => `${n} میں سے ${MAX_BALANCE_SET_COUNT} بیلنس درخواستیں باقی ہیں`,
         quotaUsedUp: "خودکار درخواستیں ختم ہو چکیں — ایڈمن کی منظوری کا انتظار ہے۔",
-        quotaUnlimited: "لامحدود بیلنس درخواستیں (ایڈمن اکاؤنٹ)۔",
         settingUp: "آپ کا اکاؤنٹ تیار کیا جا رہا ہے — پہلی بار سائن ان پر چند منٹ لگ سکتے ہیں۔",
         newStrategy: "نئی حکمت عملی",
         editStrategy: "حکمت عملی میں ترمیم",
@@ -732,6 +712,19 @@ An admin account can view account data strictly to review balance requests that 
         tp: "ٹیک پرافٹ (%)",
         sl: "اسٹاپ لاس (%)",
         marketsToggle: "مارکیٹس",
+        reentryTitle: "خودکار دوبارہ انٹری (بوٹ شروع ہونے کے بعد)",
+        reentryExplain: (sym) => `آپ کی پہلی اینٹری کے بعد، ہر اگلی دوبارہ اینٹری (جب اس حکمت عملی کی تمام ٹریڈز بند ہو چکی ہوں) بوٹ خود طے کرے گا: یہ ${sym} کی آخری مکمل بندش کے بعد کی سب سے اونچی/نیچی قیمت ٹریک کرتا ہے، اور نیچے دی گئی مقدار جتنی واپسی ہونے پر خود دوبارہ کھل جاتا ہے — آپ کو دوبارہ قیمت دینے کی ضرورت نہیں۔`,
+        reentryValue: "دوبارہ انٹری کے لیے واپسی",
+        reentryType: "یونٹ",
+        optReentryPercent: "خودکار ہائی/لو سے %",
+        optReentryFixed: "مقررہ $ رقم",
+        dailyHalt: "روزانہ توقف ($، 0 = بند)",
+        autoPauseToggle: "ایک قیمت پر پہنچتے ہی خودکار توقف",
+        autoPausePrice: "توقف قیمت ($)",
+        autoPauseDirection: "شرط",
+        optAutoPauseBelow: "قیمت گر کر اس تک یا نیچے آئے",
+        optAutoPauseAbove: "قیمت بڑھ کر اس تک یا اوپر جائے",
+        autoPauseExplain: "یہ قیمت آتے ہی کوئی نئی اینٹری نہیں کھلے گی — موجودہ ٹریڈز اپنے TP/SL کے مطابق معمول کے مطابق بند ہوتی رہیں گی۔ جب تک آپ یہ قیمت/شرط تبدیل نہ کریں، توقف برقرار رہے گا۔",
         firstEntryTitle: "پہلی اینٹری شروع کرنے کی شرط",
         firstEntryToggle: "فوراً شروع کرنے کے بجائے کسی خاص قیمت کا انتظار کریں",
         firstEntryMode: "کس بنیاد پر",
@@ -742,13 +735,6 @@ An admin account can view account data strictly to review balance requests that 
         optFirstEntryAbove: "قیمت بڑھ کر اس تک یا اوپر جائے",
         firstEntryPrice: "ہدف قیمت ($)",
         firstEntryPercent: "% فاصلہ",
-        optFirstEntryCycleHigh: "بوٹ کی ٹریک کردہ بلند ترین قیمت سے $ کمی",
-        firstEntryDropAmount: "کمی کی مقدار ($)",
-        dailyDropHaltTitle: "روزانہ کی کمی پر روک",
-        dailyDropHaltToggle: "روزانہ کی کمی کے بعد نئی اینٹریز روک دیں",
-        dailyDropHaltAmount: "جتنی روزانہ کمی پر نئی اینٹریز رک جائیں",
-        dailyDropHaltHint: "موجودہ اوپن ٹریڈز اب بھی TP/SL پر بند ہوں گی — صرف نئی اینٹریز باقی دن کے لیے روکی جائیں گی۔",
-        dailyHaltRowText: (n) => `روزانہ روک @ $${n} کمی`,
         livePriceLabel: (sym, price) => `موجودہ ${sym} قیمت: $${price}`,
         livePriceUnknown: "موجودہ قیمت ابھی دستیاب نہیں — تھوڑی دیر بعد دوبارہ کوشش کریں۔",
         toastNoLivePrice: "اس ایسٹ کی لائیو قیمت ابھی لوڈ نہیں ہوئی — تھوڑی دیر بعد دوبارہ کوشش کریں۔",
@@ -762,10 +748,6 @@ An admin account can view account data strictly to review balance requests that 
         sizeModeToggle: "ہر اینٹری کا سائز الگ رکھیں",
         sizeEntryLabel: (n) => `اینٹری ${n} سائز (USDT)`,
         scheduleToggle: "شیڈول تک محدود کریں (اختیاری)",
-        scheduleMode: "دن",
-        optScheduleMonFri: "پیر تا جمعہ",
-        optScheduleMonSun: "پیر تا اتوار (ہر دن)",
-        optScheduleCustom: "اپنی مرضی کے مطابق",
         days: "فعال دن (پاکستان وقت)",
         startTime: "شروع کا وقت",
         endTime: "اختتامی وقت",
@@ -775,7 +757,6 @@ An admin account can view account data strictly to review balance requests that 
         cancelEdit: "ترمیم منسوخ کریں",
         yourStrategies: "آپ کی حکمت عملیاں",
         activeCount: (a) => `${a} / ${MAX_ACTIVE_STRATEGIES} فعال`,
-        activeCountUnlimited: (a) => `${a} فعال (کوئی حد نہیں — ایڈمن)`,
         signInStrategies: "اپنی حکمت عملیاں دیکھنے کے لیے سائن ان کریں۔",
         signInOpen: "اوپن پوزیشنز دیکھنے کے لیے سائن ان کریں۔",
         signInHistory: "ٹریڈ ہسٹری دیکھنے کے لیے سائن ان کریں۔",
@@ -825,13 +806,13 @@ An admin account can view account data strictly to review balance requests that 
         aboutBody:
 `بلین ڈیسک ایک ملٹی ایسٹ پیپر ٹریڈنگ اسٹریٹیجی ٹرمینل ہے۔ یہ صرف ایک تعلیمی/ڈیمو ٹول ہے — تمام بیلنس اور ٹریڈز سمولیٹڈ ہیں۔ اس میں کبھی بھی اصل رقم، ڈپازٹ، یا نکاسی شامل نہیں ہوتی۔
 
-کرپٹو اثاثوں کی لائیو قیمتیں Binance کے پبلک ڈیٹا سے لی جاتی ہیں؛ گولڈ (XAU) کی قیمت ایک علیحدہ، حقیقی وقت کی اسپاٹ گولڈ فیڈ سے لی جاتی ہے۔ آپ کی حکمت عملیاں پس منظر میں خودکار شیڈول پر چلتی ہیں۔
+کرپٹو اثاثوں اور گولڈ (PAX Gold کے ذریعے، جو اصل گولڈ سے 1-بہ-1 منسلک ٹوکن ہے) کی لائیو قیمتیں Binance کے پبلک ڈیٹا سے لی جاتی ہیں۔ آپ کی حکمت عملیاں پس منظر میں خودکار شیڈول پر چلتی ہیں۔
 
 سائن ان Firebase کے ذریعے گوگل اتھنٹیکیشن استعمال کرتا ہے۔ آپ کا ڈیمو بیلنس، حکمت عملیاں، اور ٹریڈ ہسٹری صرف آپ کے اکاؤنٹ تک محدود ہیں۔`,
         privacyBody:
 `ہم صرف وہی ڈیٹا محفوظ کرتے ہیں جو آپ کی ڈیمو حکمت عملیاں چلانے کے لیے ضروری ہے: آپ کا ای میل (گوگل سائن اِن سے)، آپ کا ڈیمو بیلنس، آپ کی حکمت عملی کی سیٹنگز، اور آپ کی سمولیٹڈ ٹریڈ ہسٹری۔
 
-ہم آپ کا ڈیٹا کسی تیسرے فریق کو فروخت یا شیئر نہیں کرتے۔ لائیو مارکیٹ قیمتیں Binance اور ایک گولڈ پرائس فراہم کنندہ کے پبلک اینڈ پوائنٹس سے لی جاتی ہیں اور یہ ذاتی ڈیٹا نہیں ہیں۔
+ہم آپ کا ڈیٹا کسی تیسرے فریق کو فروخت یا شیئر نہیں کرتے۔ لائیو مارکیٹ قیمتیں Binance کے پبلک اینڈ پوائنٹس سے لی جاتی ہیں اور یہ ذاتی ڈیٹا نہیں ہیں۔
 
 ایڈمن اکاؤنٹ صرف ان بیلنس درخواستوں کا جائزہ لینے کے لیے اکاؤنٹ ڈیٹا دیکھ سکتا ہے جنہیں دستی منظوری درکار ہو۔ آپ کسی بھی وقت اپنے اکاؤنٹ کا ڈیٹا حذف کرنے کی درخواست کر سکتے ہیں۔`
       }
@@ -851,9 +832,6 @@ An admin account can view account data strictly to review balance requests that 
       document.getElementById("brandSub").textContent = t("brandSub");
       document.getElementById("accountTitle").textContent = t("account");
       document.getElementById("balanceUnit").textContent = t("balanceUnit");
-      document.getElementById("labelTotalEquity").textContent = t("labelTotalEquity");
-      document.getElementById("labelUnrealizedPnl").textContent = t("labelUnrealizedPnl");
-      document.getElementById("labelRealizedPnl").textContent = t("labelRealizedPnl");
       document.getElementById("builderTitle").textContent = currentEditId ? t("editStrategy") : t("newStrategy");
       document.getElementById("assetCountNote").textContent = t("assetCount");
       document.getElementById("labelAsset").textContent = t("asset");
@@ -875,13 +853,20 @@ An admin account can view account data strictly to review balance requests that 
       document.getElementById("optFirstEntryAbove").textContent = t("optFirstEntryAbove");
       document.getElementById("labelFirstEntryPrice").textContent = t("firstEntryPrice");
       document.getElementById("labelFirstEntryPercent").textContent = t("firstEntryPercent");
-      document.getElementById("optFirstEntryCycleHigh").textContent = t("optFirstEntryCycleHigh");
-      document.getElementById("labelFirstEntryDropAmount").textContent = t("firstEntryDropAmount");
-      document.getElementById("labelDailyDropHaltTitle").textContent = t("dailyDropHaltTitle");
-      document.getElementById("labelDailyDropHaltToggle").textContent = t("dailyDropHaltToggle");
-      document.getElementById("labelDailyDropHaltAmount").textContent = t("dailyDropHaltAmount");
-      document.getElementById("dailyDropHaltHint").textContent = t("dailyDropHaltHint");
       updateLivePriceReadout();
+      document.getElementById("labelReentryTitle").textContent = t("reentryTitle");
+      document.getElementById("reentryExplain").textContent = t("reentryExplain", symbolSelect.value);
+      document.getElementById("labelReentryValue").textContent = t("reentryValue");
+      document.getElementById("labelReentryType").textContent = t("reentryType");
+      document.getElementById("optReentryPercent").textContent = t("optReentryPercent");
+      document.getElementById("optReentryFixed").textContent = t("optReentryFixed");
+      document.getElementById("labelDailyHalt").textContent = t("dailyHalt");
+      document.getElementById("labelAutoPauseToggle").textContent = t("autoPauseToggle");
+      document.getElementById("labelAutoPausePrice").textContent = t("autoPausePrice");
+      document.getElementById("labelAutoPauseDirection").textContent = t("autoPauseDirection");
+      document.getElementById("optAutoPauseBelow").textContent = t("optAutoPauseBelow");
+      document.getElementById("optAutoPauseAbove").textContent = t("optAutoPauseAbove");
+      document.getElementById("autoPauseExplain").textContent = t("autoPauseExplain");
       document.getElementById("labelGridTitle").textContent = t("gridTitle");
       document.getElementById("labelGapModeToggle").textContent = t("gapModeToggle");
       document.getElementById("labelGapValue").textContent = t("gapValue");
@@ -891,10 +876,6 @@ An admin account can view account data strictly to review balance requests that 
       document.getElementById("labelSizeModeToggle").textContent = t("sizeModeToggle");
       buildGapRows(); buildSizeRows();
       document.getElementById("labelScheduleToggle").textContent = t("scheduleToggle");
-      document.getElementById("labelScheduleMode").textContent = t("scheduleMode");
-      document.getElementById("optScheduleMonFri").textContent = t("optScheduleMonFri");
-      document.getElementById("optScheduleMonSun").textContent = t("optScheduleMonSun");
-      document.getElementById("optScheduleCustom").textContent = t("optScheduleCustom");
       document.getElementById("labelDays").textContent = t("days");
       document.getElementById("labelStartTime").textContent = t("startTime");
       document.getElementById("labelEndTime").textContent = t("endTime");
@@ -977,9 +958,6 @@ An admin account can view account data strictly to review balance requests that 
     const logoutBtn = document.getElementById("logoutBtn");
     const userLabel = document.getElementById("userLabel");
     const balanceDisplay = document.getElementById("balanceDisplay");
-    const totalEquityDisplay = document.getElementById("totalEquityDisplay");
-    const unrealizedPnlDisplay = document.getElementById("unrealizedPnlDisplay");
-    const realizedPnlDisplay = document.getElementById("realizedPnlDisplay");
     const balanceQuotaText = document.getElementById("balanceQuotaText");
     const openBalanceModalBtn = document.getElementById("openBalanceModalBtn");
     const activeCountDisplay = document.getElementById("activeCountDisplay");
@@ -998,12 +976,14 @@ An admin account can view account data strictly to review balance requests that 
     const firstEntryPriceInput = document.getElementById("firstEntryPriceInput");
     const firstEntryPercentField = document.getElementById("firstEntryPercentField");
     const firstEntryPercentInput = document.getElementById("firstEntryPercentInput");
-    const firstEntryDropAmountField = document.getElementById("firstEntryDropAmountField");
-    const firstEntryDropAmountInput = document.getElementById("firstEntryDropAmountInput");
-    const dailyDropHaltToggle = document.getElementById("dailyDropHaltToggle");
-    const dailyDropHaltFields = document.getElementById("dailyDropHaltFields");
-    const dailyDropHaltAmountInput = document.getElementById("dailyDropHaltAmountInput");
     const livePriceReadout = document.getElementById("livePriceReadout");
+    const reentryValueInput = document.getElementById("reentryValueInput");
+    const reentryTypeInput = document.getElementById("reentryTypeInput");
+    const dailyHaltInput = document.getElementById("dailyHaltInput");
+    const autoPauseToggle = document.getElementById("autoPauseToggle");
+    const autoPauseFields = document.getElementById("autoPauseFields");
+    const autoPausePriceInput = document.getElementById("autoPausePriceInput");
+    const autoPauseDirectionInput = document.getElementById("autoPauseDirectionInput");
     const gapModeToggle = document.getElementById("gapModeToggle");
     const gapSameField = document.getElementById("gapSameField");
     const gapValueInput = document.getElementById("gapValueInput");
@@ -1013,8 +993,6 @@ An admin account can view account data strictly to review balance requests that 
     const sizeListFields = document.getElementById("sizeListFields");
     const scheduleToggle = document.getElementById("scheduleToggle");
     const scheduleFields = document.getElementById("scheduleFields");
-    const scheduleModeInput = document.getElementById("scheduleModeInput");
-    const scheduleDaysField = document.getElementById("scheduleDaysField");
     const dayGrid = document.getElementById("dayGrid");
     const scheduleStart = document.getElementById("scheduleStart");
     const scheduleEnd = document.getElementById("scheduleEnd");
@@ -1062,49 +1040,25 @@ An admin account can view account data strictly to review balance requests that 
       const data = snap.data();
       livePrices = (data && data.prices) || {};
       updateLivePriceReadout();
-      renderWalletStats();
     });
 
-    symbolSelect.addEventListener("change", updateLivePriceReadout);
+    symbolSelect.addEventListener("change", () => {
+      updateLivePriceReadout();
+      document.getElementById("reentryExplain").textContent = t("reentryExplain", symbolSelect.value);
+    });
 
     firstEntryToggle.addEventListener("change", () => {
       firstEntryFields.classList.toggle("hidden", !firstEntryToggle.checked);
       if (firstEntryToggle.checked) updateLivePriceReadout();
     });
+    autoPauseToggle.addEventListener("change", () => {
+      autoPauseFields.classList.toggle("hidden", !autoPauseToggle.checked);
+    });
     firstEntryModeInput.addEventListener("change", () => {
-      const mode = firstEntryModeInput.value;
-      firstEntryPriceField.classList.toggle("hidden", mode !== "price");
-      firstEntryPercentField.classList.toggle("hidden", mode !== "percent");
-      firstEntryDropAmountField.classList.toggle("hidden", mode !== "cycleHighDrop");
-      // "Condition" (above/below) doesn't apply to the cycle-high mode —
-      // that mode is always "drop below the bot's own tracked high".
-      firstEntryDirectionInput.closest(".field").classList.toggle("hidden", mode === "cycleHighDrop");
+      const isPercent = firstEntryModeInput.value === "percent";
+      firstEntryPriceField.classList.toggle("hidden", isPercent);
+      firstEntryPercentField.classList.toggle("hidden", !isPercent);
     });
-
-    dailyDropHaltToggle.addEventListener("change", () => {
-      dailyDropHaltFields.classList.toggle("hidden", !dailyDropHaltToggle.checked);
-    });
-
-    const SCHEDULE_MON_FRI = [1, 2, 3, 4, 5];
-    const SCHEDULE_MON_SUN = [0, 1, 2, 3, 4, 5, 6];
-
-    function scheduleModeFromDays(days) {
-      const sorted = [...days].sort((a, b) => a - b);
-      const sameDays = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
-      if (sameDays(sorted, SCHEDULE_MON_FRI)) return "monFri";
-      if (sameDays(sorted, SCHEDULE_MON_SUN)) return "monSun";
-      return "custom";
-    }
-
-    function applyScheduleMode() {
-      const mode = scheduleModeInput.value;
-      scheduleDaysField.classList.toggle("hidden", mode !== "custom");
-      if (mode === "monFri") selectedDays = new Set(SCHEDULE_MON_FRI);
-      else if (mode === "monSun") selectedDays = new Set(SCHEDULE_MON_SUN);
-      buildDayGrid();
-    }
-
-    scheduleModeInput.addEventListener("change", applyScheduleMode);
 
     function buildDayGrid() {
       dayGrid.innerHTML = DAY_NAMES[lang]
@@ -1195,7 +1149,6 @@ An admin account can view account data strictly to review balance requests that 
 
     scheduleToggle.addEventListener("change", () => {
       scheduleFields.classList.toggle("hidden", !scheduleToggle.checked);
-      if (scheduleToggle.checked) applyScheduleMode();
     });
 
     buySideBtn.addEventListener("click", () => {
@@ -1214,7 +1167,7 @@ An admin account can view account data strictly to review balance requests that 
     const marketsToggleArrow = document.getElementById("marketsToggleArrow");
 
     function tickerItemHtml(asset, prices, wrapClass) {
-      const p = prices[asset.label];
+      const p = prices[asset.binanceSymbol];
       const priceText = p != null ? fmt(p, p < 10 ? 4 : 2) : "…";
       return `<span class="${wrapClass}"><span class="ticker-sym">${asset.label}</span><span class="ticker-price mono">${priceText}</span></span>`;
     }
@@ -1228,27 +1181,14 @@ An admin account can view account data strictly to review balance requests that 
 
     let lastTickerPrices = {};
 
-    // XAU is fetched straight from the real spot-gold feed (same one the
-    // backend and bot.js use, api.gold-api.com), not Binance's PAX Gold
-    // token price — otherwise this strip would keep showing a different
-    // gold number than the rest of the app.
-    async function fetchTickerPrice(asset) {
-      if (asset.label === "XAU") {
-        const res = await fetch("https://api.gold-api.com/price/XAU");
-        const data = await res.json();
-        return Number(data.price);
-      }
-      const res = await fetch(`https://data-api.binance.vision/api/v3/ticker/price?symbol=${asset.binanceSymbol}`);
-      const data = await res.json();
-      return Number(data.price);
-    }
-
     async function refreshTicker() {
       const prices = {};
       await Promise.all(TICKER_ASSETS.map(async (asset) => {
         try {
-          const price = await fetchTickerPrice(asset);
-          if (Number.isFinite(price)) prices[asset.label] = price;
+          const res = await fetch(`https://data-api.binance.vision/api/v3/ticker/price?symbol=${asset.binanceSymbol}`);
+          const data = await res.json();
+          const price = Number(data.price);
+          if (Number.isFinite(price)) prices[asset.binanceSymbol] = price;
         } catch {}
       }));
       lastTickerPrices = prices;
@@ -1367,11 +1307,7 @@ An admin account can view account data strictly to review balance requests that 
 
       balanceDisplay.textContent = fmt(bal);
 
-      if (isAdmin) {
-        balanceQuotaText.textContent = t("quotaUnlimited");
-        openBalanceModalBtn.disabled = false;
-        openBalanceModalBtn.textContent = t("requestBalance");
-      } else if (remaining > 0) {
+      if (remaining > 0) {
         balanceQuotaText.textContent = t("quotaRemaining", remaining);
         openBalanceModalBtn.disabled = false;
         openBalanceModalBtn.textContent = usedCount === 0 ? t("requestBalance") : t("resetBalance");
@@ -1380,8 +1316,6 @@ An admin account can view account data strictly to review balance requests that 
         openBalanceModalBtn.disabled = false;
         openBalanceModalBtn.textContent = t("requestBalance");
       }
-
-      renderWalletStats();
     }
 
     function scheduleSummary(schedule) {
@@ -1400,18 +1334,19 @@ An admin account can view account data strictly to review balance requests that 
       const sizeText = sizes && sizes.length > 1 ? sizes.join(",") : null;
       const trig = st.firstEntryTrigger;
       const startText = trig && trig.enabled
-        ? (trig.mode === "cycleHighDrop"
-            ? `\u2193 $${fmt(trig.dropAmount, 2)} from high`
-            : `${trig.direction === "above" ? "\u2265" : "\u2264"} $${fmt(trig.price, 4)}`)
+        ? `${trig.direction === "above" ? "\u2265" : "\u2264"} $${fmt(trig.price, 4)}`
         : null;
-      const halt = st.dailyDropHalt;
-      const haltText = halt && halt.enabled ? t("dailyHaltRowText", fmt(halt.amount, 0)) : null;
-      return { gapText, sizeText, startText, haltText };
+      const haltText = Number(st.dailyHaltAmount) > 0 ? `$${fmt(st.dailyHaltAmount, 2)}/day` : null;
+      const ap = st.autoPause;
+      const pauseText = ap && ap.enabled
+        ? `${ap.direction === "above" ? "\u2265" : "\u2264"} $${fmt(ap.price, 4)}`
+        : null;
+      return { gapText, sizeText, startText, haltText, pauseText };
     }
 
     function renderStrategies() {
       const activeCount = strategiesData.filter((s) => s.enabled === true).length;
-      activeCountDisplay.textContent = isAdmin ? t("activeCountUnlimited", activeCount) : t("activeCount", activeCount);
+      activeCountDisplay.textContent = t("activeCount", activeCount);
 
       if (strategiesData.length === 0) {
         strategiesList.innerHTML = `<div class="empty-note">${t("noStrategies")}</div>`;
@@ -1423,7 +1358,7 @@ An admin account can view account data strictly to review balance requests that 
         const schedText = scheduleSummary(st.schedule);
         const openCount = (openTradesByStrategy[st.id] || []).length;
         const hasOpen = openCount > 0;
-        const { gapText, sizeText, startText, haltText } = entrySummary(st);
+        const { gapText, sizeText, startText, haltText, pauseText } = entrySummary(st);
         return `
           <div class="row">
             <div class="row-main">
@@ -1434,7 +1369,7 @@ An admin account can view account data strictly to review balance requests that 
               </div>
               <div class="row-sub mono">Size ${sizeText || st.tradeSize} · Max ${st.maxOpenTrades || 1} · TP ${st.tpPercent}% · SL ${st.slPercent}%${gapText ? ` · Gap ${gapText}` : ""}</div>
               ${startText ? `<div class="row-sub mono">Starts at ${startText}</div>` : ""}
-              ${haltText ? `<div class="row-sub mono">${haltText}</div>` : ""}
+              ${haltText || pauseText ? `<div class="row-sub mono">${haltText ? `Daily halt ${haltText}` : ""}${haltText && pauseText ? " · " : ""}${pauseText ? `Auto-pause ${pauseText}` : ""}</div>` : ""}
               ${schedText ? `<div class="row-sub">${schedText}</div>` : ""}
             </div>
             <div class="row-actions">
@@ -1462,7 +1397,6 @@ An admin account can view account data strictly to review balance requests that 
     }
 
     function renderOpenTrades() {
-      renderWalletStats();
       const strategyIds = Object.keys(openTradesByStrategy);
       if (strategyIds.length === 0) {
         openTradesList.innerHTML = `<div class="empty-note">${t("noOpen")}</div>`;
@@ -1487,7 +1421,6 @@ An admin account can view account data strictly to review balance requests that 
     }
 
     function renderClosedTrades() {
-      renderWalletStats();
       if (closedTradesData.length === 0) {
         closedTradesList.innerHTML = `<div class="empty-note">${t("noClosed")}</div>`;
         return;
@@ -1505,43 +1438,6 @@ An admin account can view account data strictly to review balance requests that 
           </div>
         `;
       }).join("");
-    }
-
-    // Floating P/L of one open trade, valued at the current live price for
-    // its symbol (0 if that price isn't cached yet).
-    function computeUnrealizedPnl(trade) {
-      const price = livePrices[trade.symbol];
-      if (!Number.isFinite(price) || !Number.isFinite(trade.entryPrice) || !trade.entryPrice) return 0;
-      const isLong = trade.side !== "short";
-      const rawDiff = isLong
-        ? (price - trade.entryPrice) / trade.entryPrice
-        : (trade.entryPrice - price) / trade.entryPrice;
-      return (Number(trade.tradeSize) || 0) * rawDiff;
-    }
-
-    // The single free-balance number isn't the whole picture once money is
-    // tied up in open trades, so this fills in the rest: the actual total
-    // wallet value (free balance + everything currently in a trade, marked
-    // to the live price), the floating P/L of just the open trades, and the
-    // realized P/L already banked from closed ones. Recomputed whenever the
-    // balance, open trades, live prices, or trade history change.
-    function renderWalletStats() {
-      const freeBalance = Number(accountData.balance) || 0;
-      const allOpenTrades = Object.values(openTradesByStrategy).flat();
-      const lockedCapital = allOpenTrades.reduce((sum, tr) => sum + (Number(tr.tradeSize) || 0), 0);
-      const unrealizedTotal = allOpenTrades.reduce((sum, tr) => sum + computeUnrealizedPnl(tr), 0);
-      const totalEquity = freeBalance + lockedCapital + unrealizedTotal;
-      const realizedTotal = closedTradesData.reduce((sum, tr) => sum + (Number(tr.pnl) || 0), 0);
-
-      totalEquityDisplay.textContent = `${fmt(totalEquity)} USDT`;
-
-      const setPnlEl = (el, value) => {
-        const isProfit = value >= 0;
-        el.textContent = `${isProfit ? "+" : ""}${fmt(value)} USDT`;
-        el.style.color = isProfit ? "var(--buy)" : "var(--sell)";
-      };
-      setPnlEl(unrealizedPnlDisplay, unrealizedTotal);
-      setPnlEl(realizedPnlDisplay, realizedTotal);
     }
 
     function renderAdminPanel() {
@@ -1582,8 +1478,7 @@ An admin account can view account data strictly to review balance requests that 
     // Balance request modal
     openBalanceModalBtn.addEventListener("click", () => {
       const usedCount = Number(accountData.balanceSetCount) || 0;
-      balanceModalWarning.innerHTML = isAdmin ? t("quotaUnlimited") : (usedCount === 0 ? t("firstRequestNote") : t("lastChanceNote"));
-      document.getElementById("labelAmount").textContent = isAdmin ? t("amountAdmin") : t("amount");
+      balanceModalWarning.innerHTML = usedCount === 0 ? t("firstRequestNote") : t("lastChanceNote");
       balanceModal.classList.remove("hidden");
     });
     cancelBalanceBtn.addEventListener("click", () => balanceModal.classList.add("hidden"));
@@ -1613,17 +1508,18 @@ An admin account can view account data strictly to review balance requests that 
       tradeSizeInput.closest(".field").classList.remove("hidden");
       firstEntryToggle.checked = false; firstEntryFields.classList.add("hidden");
       firstEntryModeInput.value = "price"; firstEntryDirectionInput.value = "below";
-      firstEntryPriceInput.value = ""; firstEntryPercentInput.value = 1; firstEntryDropAmountInput.value = 40;
+      firstEntryPriceInput.value = ""; firstEntryPercentInput.value = 1;
       firstEntryPriceField.classList.remove("hidden"); firstEntryPercentField.classList.add("hidden");
-      firstEntryDropAmountField.classList.add("hidden"); firstEntryDirectionInput.closest(".field").classList.remove("hidden");
-      dailyDropHaltToggle.checked = false; dailyDropHaltFields.classList.add("hidden"); dailyDropHaltAmountInput.value = "120";
       gapModeToggle.checked = false; gapSameField.classList.remove("hidden");
       gapValueInput.value = 1; gapTypeInput.value = "percent";
       sizeModeToggle.checked = false;
       gapRows = []; sizeRows = [];
       buildGapRows(); buildSizeRows();
+      reentryValueInput.value = 1; reentryTypeInput.value = "percent";
+      dailyHaltInput.value = 0;
+      autoPauseToggle.checked = false; autoPauseFields.classList.add("hidden");
+      autoPausePriceInput.value = ""; autoPauseDirectionInput.value = "below";
       scheduleToggle.checked = false; scheduleFields.classList.add("hidden");
-      scheduleModeInput.value = "monFri"; scheduleDaysField.classList.add("hidden");
       scheduleStart.value = "09:00"; scheduleEnd.value = "17:00";
       cancelEditBtn.classList.add("hidden");
     }
@@ -1643,49 +1539,48 @@ An admin account can view account data strictly to review balance requests that 
 
       const maxOpenForEdit = Math.max(1, Math.min(20, Number(st.maxOpenTrades) || 1));
 
+      const rg = st.reentryGap;
+      reentryValueInput.value = rg && Number.isFinite(Number(rg.value)) ? Number(rg.value) : 1;
+      reentryTypeInput.value = rg && rg.type === "fixed" ? "fixed" : "percent";
+
+      dailyHaltInput.value = Number(st.dailyHaltAmount) || 0;
+
+      const ap = st.autoPause;
+      if (ap && ap.enabled) {
+        autoPauseToggle.checked = true;
+        autoPauseFields.classList.remove("hidden");
+        autoPausePriceInput.value = Number(ap.price) || "";
+        autoPauseDirectionInput.value = ap.direction === "above" ? "above" : "below";
+      } else {
+        autoPauseToggle.checked = false;
+        autoPauseFields.classList.add("hidden");
+        autoPausePriceInput.value = ""; autoPauseDirectionInput.value = "below";
+      }
+
       const trig = st.firstEntryTrigger;
-      // Hide all three mode-specific fields by default, then reveal the one that applies.
-      firstEntryPriceField.classList.add("hidden");
-      firstEntryPercentField.classList.add("hidden");
-      firstEntryDropAmountField.classList.add("hidden");
-      firstEntryDirectionInput.closest(".field").classList.remove("hidden");
       if (trig && trig.enabled) {
         firstEntryToggle.checked = true;
         firstEntryFields.classList.remove("hidden");
         firstEntryDirectionInput.value = trig.direction === "above" ? "above" : "below";
-        if (trig.mode === "cycleHighDrop") {
-          firstEntryModeInput.value = "cycleHighDrop";
-          firstEntryDropAmountInput.value = Number(trig.dropAmount) || 40;
-          firstEntryDropAmountField.classList.remove("hidden");
-          firstEntryDirectionInput.closest(".field").classList.add("hidden");
-        } else if (trig.mode === "percent" && Number.isFinite(Number(trig.percent))) {
+        if (trig.mode === "percent" && Number.isFinite(Number(trig.percent))) {
           firstEntryModeInput.value = "percent";
           firstEntryPercentInput.value = Number(trig.percent);
+          firstEntryPriceField.classList.add("hidden");
           firstEntryPercentField.classList.remove("hidden");
         } else {
           firstEntryModeInput.value = "price";
           firstEntryPriceInput.value = Number(trig.price) || "";
           firstEntryPriceField.classList.remove("hidden");
+          firstEntryPercentField.classList.add("hidden");
         }
       } else {
         firstEntryToggle.checked = false;
         firstEntryFields.classList.add("hidden");
         firstEntryModeInput.value = "price"; firstEntryDirectionInput.value = "below";
-        firstEntryPriceInput.value = ""; firstEntryPercentInput.value = 1; firstEntryDropAmountInput.value = 40;
-        firstEntryPriceField.classList.remove("hidden");
+        firstEntryPriceInput.value = ""; firstEntryPercentInput.value = 1;
+        firstEntryPriceField.classList.remove("hidden"); firstEntryPercentField.classList.add("hidden");
       }
       updateLivePriceReadout();
-
-      const halt = st.dailyDropHalt;
-      if (halt && halt.enabled) {
-        dailyDropHaltToggle.checked = true;
-        dailyDropHaltFields.classList.remove("hidden");
-        dailyDropHaltAmountInput.value = String(Number(halt.amount) || 120);
-      } else {
-        dailyDropHaltToggle.checked = false;
-        dailyDropHaltFields.classList.add("hidden");
-        dailyDropHaltAmountInput.value = "120";
-      }
 
       if (Array.isArray(st.entryGaps) && st.entryGaps.length > 1) {
         gapModeToggle.checked = true;
@@ -1723,17 +1618,12 @@ An admin account can view account data strictly to review balance requests that 
         scheduleToggle.checked = true;
         scheduleFields.classList.remove("hidden");
         selectedDays = new Set(st.schedule.days);
-        const mode = scheduleModeFromDays(st.schedule.days);
-        scheduleModeInput.value = mode;
-        scheduleDaysField.classList.toggle("hidden", mode !== "custom");
         const toHHMM = (mins) => `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
         scheduleStart.value = toHHMM(st.schedule.startMinutes);
         scheduleEnd.value = toHHMM(st.schedule.endMinutes);
       } else {
         scheduleToggle.checked = false;
         scheduleFields.classList.add("hidden");
-        scheduleModeInput.value = "monFri";
-        scheduleDaysField.classList.add("hidden");
         selectedDays = new Set();
       }
 
@@ -1795,15 +1685,6 @@ An admin account can view account data strictly to review balance requests that 
 
           const price = direction === "below" ? basePrice * (1 - pct / 100) : basePrice * (1 + pct / 100);
           firstEntryTrigger = { enabled: true, mode: "percent", percent: pct, price, direction };
-        } else if (firstEntryModeInput.value === "cycleHighDrop") {
-          const dropAmount = Number(firstEntryDropAmountInput.value);
-          if (!Number.isFinite(dropAmount) || dropAmount <= 0) {
-            showToast(t("toastInvalidForm"));
-            return;
-          }
-          // No "direction" here — the bot tracks its own high and always
-          // waits for price to fall dropAmount $ below it.
-          firstEntryTrigger = { enabled: true, mode: "cycleHighDrop", dropAmount };
         } else {
           const price = Number(firstEntryPriceInput.value);
           if (!Number.isFinite(price) || price <= 0) {
@@ -1814,28 +1695,41 @@ An admin account can view account data strictly to review balance requests that 
         }
       }
 
-      const dailyDropHalt = dailyDropHaltToggle.checked
-        ? { enabled: true, amount: Number(dailyDropHaltAmountInput.value) || 120 }
-        : null;
+      const reentryGapValue = Number(reentryValueInput.value);
+      if (!Number.isFinite(reentryGapValue) || reentryGapValue <= 0) {
+        showToast(t("toastInvalidForm"));
+        return;
+      }
+      const reentryGap = { value: reentryGapValue, type: reentryTypeInput.value === "fixed" ? "fixed" : "percent" };
+
+      const dailyHaltAmount = Math.max(0, Number(dailyHaltInput.value) || 0);
+
+      let autoPause = null;
+      if (autoPauseToggle.checked) {
+        const pausePrice = Number(autoPausePriceInput.value);
+        if (!Number.isFinite(pausePrice) || pausePrice <= 0) {
+          showToast(t("toastInvalidForm"));
+          return;
+        }
+        autoPause = {
+          enabled: true,
+          price: pausePrice,
+          direction: autoPauseDirectionInput.value === "above" ? "above" : "below"
+        };
+      }
 
       let schedule = null;
-      if (scheduleToggle.checked) {
-        const mode = scheduleModeInput.value;
-        const days = mode === "monFri" ? SCHEDULE_MON_FRI
-          : mode === "monSun" ? SCHEDULE_MON_SUN
-          : Array.from(selectedDays).sort();
-        if (days.length > 0) {
-          schedule = {
-            days,
-            startMinutes: timeToMinutes(scheduleStart.value),
-            endMinutes: timeToMinutes(scheduleEnd.value)
-          };
-        }
+      if (scheduleToggle.checked && selectedDays.size > 0) {
+        schedule = {
+          days: Array.from(selectedDays).sort(),
+          startMinutes: timeToMinutes(scheduleStart.value),
+          endMinutes: timeToMinutes(scheduleEnd.value)
+        };
       }
 
       const strategyId = currentEditId || ("st_" + Date.now());
       const wasEnabledBefore = currentEditId ? strategiesData.find((s) => s.id === currentEditId)?.enabled === true : false;
-      const enabled = isAdmin || wasEnabledBefore || activeCount < MAX_ACTIVE_STRATEGIES;
+      const enabled = wasEnabledBefore || activeCount < MAX_ACTIVE_STRATEGIES;
 
       await setDoc(doc(db, "userBots", currentUser.uid, "config", strategyId), {
         symbol: symbolSelect.value,
@@ -1845,9 +1739,11 @@ An admin account can view account data strictly to review balance requests that 
         maxOpenTrades,
         entryGaps,
         firstEntryTrigger,
+        reentryGap,
+        dailyHaltAmount,
+        autoPause,
         tpPercent,
         slPercent,
-        dailyDropHalt,
         schedule,
         enabled
       });
@@ -1862,7 +1758,7 @@ An admin account can view account data strictly to review balance requests that 
       const target = strategiesData.find((s) => s.id === strategyId);
       if (!target) return;
 
-      if (!target.enabled && !isAdmin) {
+      if (!target.enabled) {
         const activeCount = strategiesData.filter((s) => s.enabled === true).length;
         if (activeCount >= MAX_ACTIVE_STRATEGIES) {
           showToast(t("toastTurnOffFirst", MAX_ACTIVE_STRATEGIES));
