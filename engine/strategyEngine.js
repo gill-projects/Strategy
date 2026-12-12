@@ -1,8 +1,11 @@
 // engine/strategyEngine.js
-const { MAX_OPEN_TRADES_CAP } = require("../config/tokens");
+const { MAX_OPEN_TRADES_CAP, SCHEDULE_TIMEZONE_OFFSET_HOURS } = require("../config/tokens");
 
-function todayKey(d) {
-  return d.toISOString().slice(0, 10);
+// Same day boundary as the schedule feature (fixed PKT, no DST), so
+// "today" means the same thing everywhere in the system.
+function getDayKey(now, offsetHours) {
+  const shifted = new Date(now.getTime() + offsetHours * 60 * 60 * 1000);
+  return shifted.toISOString().slice(0, 10);
 }
 
 // --- Grid helpers -----------------------------------------------------
@@ -49,80 +52,72 @@ function getSizeForEntry(strategy, entryIndex) {
   return Number(sizes[idx]) || fallback;
 }
 
-// strategy.firstEntryTrigger (optional): { enabled, mode, ... }.
-//   mode "fixedPrice" (default, back-compat with { enabled, price, direction }):
-//     direction "below" -> the 1st entry only opens once currentPrice has
-//     fallen to this price or lower. direction "above" -> only once it has
-//     risen to this price or higher.
-//   mode "cycleHighDrop": { enabled, mode: "cycleHighDrop", dropAmount }.
-//     The bot tracks its own running high (cycleHigh, see trackCycleHigh
-//     below) while the strategy is flat (no open trades), and the 1st
-//     entry only opens once currentPrice has fallen dropAmount $ below
-//     that tracked high. The user only sets dropAmount ($40, $45, ...) —
-//     the high itself is picked by the bot, not the user.
-//   If missing/disabled, the 1st entry opens immediately (the old
-//   behaviour) as soon as schedule/balance allow it. This only ever gates
-//   the very first entry of a strategy — once it has opened, later grid
-//   entries are governed purely by entryGaps (which the user sets
-//   manually, e.g. 1% or 2% drop per entry), as before.
-function firstEntryConditionMet(strategy, currentPrice, cycleHigh) {
+// strategy.reentryGap (optional): { value, type }. Used only AFTER the
+// strategy's very first entry has ever opened (firstEntryDone === true).
+// From then on, every re-entry (after a full close, count back to 0) is
+// gated not by firstEntryTrigger (that's retired for good) but by an
+// auto-tracked cycle high (for LONG) / cycle low (for SHORT) — see
+// cycleExtreme below — pulling back by this much. Defaults to 1% if the
+// user hasn't set one.
+function getReentryGap(strategy) {
+  const gap = strategy.reentryGap;
+  if (gap && Number.isFinite(Number(gap.value)) && Number(gap.value) > 0) {
+    return { value: Number(gap.value), type: gap.type === "fixed" ? "fixed" : "percent" };
+  }
+  return { value: 1, type: "percent" };
+}
+
+// strategy.autoPause (optional): { enabled, price, direction }. A manual
+// kill-switch the user sets directly: once currentPrice reaches this price
+// (direction "above" -> currentPrice >= price; "below" -> currentPrice <=
+// price), no NEW entry opens for this strategy ever again — existing
+// trades still get checked for TP/SL as normal. It stays paused forever,
+// UNLESS the user edits the pause price or direction (a different price
+// counts as a fresh instruction, so it resets and is evaluated again from
+// scratch) or turns the toggle off. This is independent of, and in
+// addition to, dailyHaltAmount (which auto-resets every day) and the
+// firstEntryTrigger/reentryGap gates above.
+function checkAutoPause(strategy, currentPrice, pauseState) {
+  const ap = strategy.autoPause;
+  if (!ap || !ap.enabled) return { blocked: false, nextPauseState: {} };
+
+  const price = Number(ap.price);
+  const direction = ap.direction === "above" ? "above" : "below";
+  const key = `${price}_${direction}`;
+
+  let savedKey = pauseState && pauseState.key;
+  let triggered = pauseState && pauseState.triggered === true;
+
+  if (savedKey !== key) {
+    // The user changed the pause price/direction (or this is the first
+    // time it's been configured) — treat as a fresh instruction.
+    savedKey = key;
+    triggered = false;
+  }
+
+  if (!triggered && Number.isFinite(price)) {
+    triggered = direction === "above" ? currentPrice >= price : currentPrice <= price;
+  }
+
+  return { blocked: triggered, nextPauseState: { key: savedKey, triggered } };
+}
+
+// strategy.firstEntryTrigger (optional): { enabled, price, direction }.
+//   direction "below" -> the 1st entry only opens once currentPrice has
+//   fallen to this price or lower. direction "above" -> only once it has
+//   risen to this price or higher. If missing/disabled, the 1st entry
+//   opens immediately (the old behaviour) as soon as schedule/balance
+//   allow it. This only ever gates the very first entry of a strategy —
+//   once it has opened, later grid entries are governed purely by
+//   entryGaps, as before.
+function firstEntryConditionMet(strategy, currentPrice) {
   const trig = strategy.firstEntryTrigger;
   if (!trig || !trig.enabled) return true;
-
-  if (trig.mode === "cycleHighDrop") {
-    const dropAmount = Number(trig.dropAmount);
-    if (!Number.isFinite(dropAmount) || dropAmount <= 0) return true; // misconfigured -> don't block forever
-    const high = Number.isFinite(cycleHigh) ? cycleHigh : currentPrice;
-    return currentPrice <= high - dropAmount;
-  }
 
   const triggerPrice = Number(trig.price);
   if (!Number.isFinite(triggerPrice)) return true; // misconfigured -> don't block forever
 
   return trig.direction === "below" ? currentPrice <= triggerPrice : currentPrice >= triggerPrice;
-}
-
-// Keeps cycleHigh up to date while the strategy is flat (no open trades),
-// exactly like bot.js did: the high is only tracked/raised while there is
-// no position on, so it reflects "the high since the last full close",
-// ready to measure firstEntryTrigger's cycleHighDrop from. Once an entry
-// is open, the stored value stops moving until the strategy goes flat
-// again.
-function trackCycleHigh(existingCount, currentPrice, cycleHigh) {
-  if (existingCount > 0) return Number.isFinite(cycleHigh) ? cycleHigh : currentPrice;
-  return Math.max(Number.isFinite(cycleHigh) ? cycleHigh : currentPrice, currentPrice);
-}
-
-// strategy.dailyDropHalt (optional): { enabled, amount }. amount is a flat
-// $ drop (user-picked from a dropdown) measured from the day's opening
-// price (dayOpenPrice, in the fixed schedule timezone's calendar day). As
-// soon as that drop is reached, no further NEW entries open for the rest
-// of the day — exactly like bot.js's DAILY_DROP_HALT. It does NOT touch
-// trades that are already open: those keep running to their own TP/SL,
-// unaffected. The halt clears itself automatically at the next calendar
-// day (see rollDailyState below).
-function rollDailyState({ dayKey, dayOpenPrice, blockedToday }, currentPrice, now) {
-  const currentDayKey = todayKey(now);
-  let nextDayKey = dayKey;
-  let nextDayOpenPrice = dayOpenPrice;
-  let nextBlockedToday = blockedToday === true;
-
-  if (nextDayKey !== currentDayKey) {
-    nextDayKey = currentDayKey;
-    nextDayOpenPrice = currentPrice;
-    nextBlockedToday = false;
-  }
-  if (!Number.isFinite(nextDayOpenPrice)) nextDayOpenPrice = currentPrice;
-
-  return { dayKey: nextDayKey, dayOpenPrice: nextDayOpenPrice, blockedToday: nextBlockedToday };
-}
-
-function dailyDropHaltTriggered(strategy, dayOpenPrice, currentPrice) {
-  const halt = strategy.dailyDropHalt;
-  if (!halt || !halt.enabled) return false;
-  const amount = Number(halt.amount);
-  if (!Number.isFinite(amount) || amount <= 0) return false;
-  return dayOpenPrice - currentPrice >= amount;
 }
 
 // Is the market far enough past the last entry, in the adverse direction,
@@ -159,19 +154,42 @@ async function runSingleStrategy(userId, strategy, currentPrice, context = {}) {
     balance = 0,
     openTrades = [],
     firstEntryDone = false,
+    cycleExtreme = null,
+    dailyState = {},
+    pauseState = {},
+    now = new Date(),
+    userEmail = null,
     onSaveStrategyState = null,
-    allowNewEntries = true,
-    cycleHigh = null,
-    dayKey = null,
-    dayOpenPrice = null,
-    blockedToday = false,
-    now = new Date()
+    allowNewEntries = true
   } = context;
 
   const strategyId = strategy.id || "default";
   const tpPercent = Number(strategy.tpPercent) || 0.5;
   const slPercent = Number(strategy.slPercent) || 0.5;
   const maxOpenTrades = Math.max(1, Math.min(MAX_OPEN_TRADES_CAP, Number(strategy.maxOpenTrades) || 1));
+  const side = strategy.side === "short" ? "short" : "long"; // direction is locked per-strategy
+
+  // strategy.dailyHaltAmount (optional, $): a manual, user-set circuit
+  // breaker. If the market has moved against this strategy's direction by
+  // at least this much since the start of "today" (fixed PKT day
+  // boundary), no NEW entry opens for the rest of that day. Existing
+  // trades still get checked for TP/SL as normal — this only blocks new
+  // entries. Off by default; the user turns it on by setting an amount.
+  const dayKey = getDayKey(now, SCHEDULE_TIMEZONE_OFFSET_HOURS);
+  let { dayKey: savedDayKey, dayOpenPrice, blockedToday } = dailyState;
+  if (savedDayKey !== dayKey) {
+    savedDayKey = dayKey;
+    dayOpenPrice = currentPrice;
+    blockedToday = false;
+  }
+  if (typeof dayOpenPrice !== "number" || !Number.isFinite(dayOpenPrice)) dayOpenPrice = currentPrice;
+
+  const haltAmount = Number(strategy.dailyHaltAmount) || 0;
+  if (haltAmount > 0 && !blockedToday) {
+    const adverseMove = side === "long" ? dayOpenPrice - currentPrice : currentPrice - dayOpenPrice;
+    if (adverseMove >= haltAmount) blockedToday = true;
+  }
+  const nextDailyState = { dayKey: savedDayKey, dayOpenPrice, blockedToday };
 
   let nextBalance = Number(balance);
   const closedTrades = [];
@@ -208,43 +226,62 @@ async function runSingleStrategy(userId, strategy, currentPrice, context = {}) {
 
   // 2. Maybe open one new (grid) trade.
   const existingCount = nextOpenTrades.length;
-  const side = strategy.side === "short" ? "short" : "long"; // direction is locked per-strategy
 
-  // Keep the day-rollover / daily-drop-halt state and the cycle-high state
-  // current for this tick, regardless of whether this strategy actually
-  // uses them (cheap to maintain, and ready the moment the user enables
-  // either one).
-  const dailyState = rollDailyState({ dayKey, dayOpenPrice, blockedToday }, currentPrice, now);
-  if (dailyDropHaltTriggered(strategy, dailyState.dayOpenPrice, currentPrice)) {
-    dailyState.blockedToday = true;
+  // cycleExtreme: an auto-tracked reference price, only updated while this
+  // strategy is fully flat (existingCount === 0) — the highest price seen
+  // since the last full close, for LONG; the lowest, for SHORT. It freezes
+  // the moment a trade opens, and resumes extending from wherever it last
+  // was once the strategy goes flat again. This mirrors the old
+  // auto-bot's cycleHigh tracking exactly.
+  let nextCycleExtreme = cycleExtreme;
+  if (existingCount === 0) {
+    // openTrades (the state coming INTO this tick, before TP/SL closures
+    // above) had something open, but existingCount (AFTER those closures)
+    // is 0 — so this is the exact tick the strategy just went flat. Start
+    // the reference fresh from right here, rather than carrying forward
+    // a high/low from possibly long ago and far away, which would make
+    // the very next re-entry fire almost immediately instead of waiting
+    // for a genuine new pullback.
+    const justBecameFlat = openTrades.length > 0;
+    if (justBecameFlat || !Number.isFinite(nextCycleExtreme)) {
+      nextCycleExtreme = currentPrice;
+    } else {
+      // Already flat on a previous tick too: keep ratcheting toward the
+      // best price seen during this flat stretch.
+      nextCycleExtreme = side === "long" ? Math.max(nextCycleExtreme, currentPrice) : Math.min(nextCycleExtreme, currentPrice);
+    }
   }
-  const nextCycleHigh = trackCycleHigh(existingCount, currentPrice, cycleHigh);
-
-  // A trigger in "cycleHighDrop" mode is inherently recurring: the whole
-  // point is to track a fresh high after every close and wait for a new
-  // pullback from it, cycle after cycle — it must never be retired. A
-  // "fixedPrice"/"percent" trigger (or no mode at all, the old shape) is a
-  // one-time starting gate instead: once price has reached that level ONE
-  // time ever, later re-entries after a full close open right away rather
-  // than waiting to see that same starting level again.
-  const trig = strategy.firstEntryTrigger;
-  const recurringTrigger = !!(trig && trig.enabled && trig.mode === "cycleHighDrop");
 
   let gapOk = true;
   if (existingCount > 0) {
     const lastEntry = nextOpenTrades[existingCount - 1];
     const gap = getGapForNextEntry(strategy, existingCount);
     gapOk = gapConditionMet(lastEntry, currentPrice, gap);
-  } else if (!firstEntryDone || recurringTrigger) {
-    gapOk = firstEntryConditionMet(strategy, currentPrice, nextCycleHigh);
+  } else if (!firstEntryDone) {
+    // This strategy has never opened a single entry yet: no price gap
+    // applies, but an optional firstEntryTrigger can still hold it back
+    // until price reaches a level the user chose, same as always.
+    gapOk = firstEntryConditionMet(strategy, currentPrice);
+  } else {
+    // firstEntryTrigger is retired for good once firstEntryDone is true.
+    // Every later re-entry (after a full close) is instead gated by the
+    // auto-tracked cycleExtreme pulling back by the user's reentryGap —
+    // no manual price needed, the bot decides this on its own from here.
+    const gap = getReentryGap(strategy);
+    const required = gap.type === "percent" ? nextCycleExtreme * (gap.value / 100) : gap.value;
+    gapOk = required <= 0
+      ? true
+      : side === "long"
+        ? currentPrice <= nextCycleExtreme - required
+        : currentPrice >= nextCycleExtreme + required;
   }
-  // existingCount === 0 && firstEntryDone === true && !recurringTrigger ->
-  // gapOk stays true: a re-entry after a prior full close on a one-time
-  // trigger, open right away.
+
+  const { blocked: autoPaused, nextPauseState } = checkAutoPause(strategy, currentPrice, pauseState);
 
   let nextFirstEntryDone = firstEntryDone;
+  let newlyOpenedTrade = null;
 
-  if (allowNewEntries && !dailyState.blockedToday && gapOk && existingCount < maxOpenTrades && currentPrice > 0) {
+  if (allowNewEntries && gapOk && !blockedToday && !autoPaused && existingCount < maxOpenTrades && currentPrice > 0) {
     const tradeSize = getSizeForEntry(strategy, existingCount);
 
     if (nextBalance >= tradeSize) {
@@ -256,19 +293,17 @@ async function runSingleStrategy(userId, strategy, currentPrice, context = {}) {
         side === "long" ? currentPrice * (1 - slPercent / 100) : currentPrice * (1 + slPercent / 100);
 
       nextBalance = Number((nextBalance - tradeSize).toFixed(2));
-      nextOpenTrades = [
-        ...nextOpenTrades,
-        {
-          strategyId,
-          symbol: strategy.symbol,
-          side,
-          entryPrice: currentPrice,
-          tpPrice,
-          slPrice,
-          tradeSize,
-          openedAt: Date.now()
-        }
-      ];
+      newlyOpenedTrade = {
+        strategyId,
+        symbol: strategy.symbol,
+        side,
+        entryPrice: currentPrice,
+        tpPrice,
+        slPrice,
+        tradeSize,
+        openedAt: Date.now()
+      };
+      nextOpenTrades = [...nextOpenTrades, newlyOpenedTrade];
     }
   }
 
@@ -280,10 +315,13 @@ async function runSingleStrategy(userId, strategy, currentPrice, context = {}) {
       openTrades: nextOpenTrades,
       closedTrades,
       firstEntryDone: nextFirstEntryDone,
-      cycleHigh: nextCycleHigh,
-      dayKey: dailyState.dayKey,
-      dayOpenPrice: dailyState.dayOpenPrice,
-      blockedToday: dailyState.blockedToday
+      cycleExtreme: nextCycleExtreme,
+      dailyState: nextDailyState,
+      pauseState: nextPauseState,
+      newlyOpenedTrade,
+      userEmail,
+      symbol: strategy.symbol,
+      side
     });
   }
 
@@ -292,20 +330,11 @@ async function runSingleStrategy(userId, strategy, currentPrice, context = {}) {
     openTrades: nextOpenTrades,
     closedTrades,
     firstEntryDone: nextFirstEntryDone,
-    cycleHigh: nextCycleHigh,
-    dayKey: dailyState.dayKey,
-    dayOpenPrice: dailyState.dayOpenPrice,
-    blockedToday: dailyState.blockedToday
+    cycleExtreme: nextCycleExtreme,
+    dailyState: nextDailyState,
+    pauseState: nextPauseState,
+    newlyOpenedTrade
   };
 }
 
-module.exports = {
-  runSingleStrategy,
-  getGapForNextEntry,
-  getSizeForEntry,
-  gapConditionMet,
-  firstEntryConditionMet,
-  trackCycleHigh,
-  rollDailyState,
-  dailyDropHaltTriggered
-};
+module.exports = { runSingleStrategy, getGapForNextEntry, getSizeForEntry, gapConditionMet, firstEntryConditionMet, getReentryGap, checkAutoPause };
